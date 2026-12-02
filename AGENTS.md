@@ -70,3 +70,22 @@ cargo build --release
 - Do not rename the binary to match the crate; the public command is `nolgia`.
 - Do not edit generated client internals when an OpenAPI or build-pipeline change is required.
 - Do not run e2e tests accidentally; they are feature-gated and may depend on real service behavior.
+
+## For agent runs (NOLGIA's ghosts)
+
+
+nolgia-cli's AGENTS.md has no "For agent runs" section yet; this draft starts one. It adds to AGENTS.md and CLAUDE.md (vendored spec, live-job exits, release bumps, the tap). Company-wide rules are in the control repository's `docs/nolgia-rules.md`.
+
+**How it builds, tests and ships**
+- **A merge ships nothing; a tag does.** Cut a release on a `release/vX.Y.Z` branch, run `scripts/check-version-consistency.sh --tag vX.Y.Z`, open a PR titled `release: vX.Y.Z`, squash-merge on green, then tag the squash commit and push the tag. `release.yml` builds, publishes and notifies the tap. The coordinator cuts releases; a ghost does not. [coordinator-inferred 2026-09-10]
+- **Before cutting, diff `git log vPREV..origin/main` against the changelog:** it holds only what PRs remembered to add. [coordinator-inferred 2026-09-10]
+
+**Known traps (symptom, then fix)**
+- **`gh pr create --label changelog` aborts the whole create:** this repository has no `changelog` label. Use the `## Changelog` body section. [coordinator-inferred 2026-09-10]
+- **The client build panics in progenitor ("more media types than expected"):** an operation declares two request encodings, or a typed and an empty 2xx answer. Add the operation to the narrow transforms in `crates/client/build.rs` (`prefer_json_request_body`, `drop_empty_success_alternatives`); never edit the vendored spec, which must match the published one byte for byte. [coordinator-inferred 2026-09-10, 2026-09-29]
+- **The spec-check is red on a PR that vendored a new spec:** the published spec updates only after the nolgia-api merge deploys. Push an empty commit to re-check once it has; never re-run a completed run. [coordinator-inferred 2026-08-28]
+- **The bot re-vendor PR (`automated/revendor-openapi`) is force-pushed on every nolgia-api merge,** and only one is kept open. A hand fix on that branch must be rebased onto each new bot commit; if your feature PR already carried the identical spec, the bot PR is superseded. [coordinator-inferred 2026-09-10]
+- **`gh pr checks --watch` right after opening a PR says "no checks reported":** runs register a few seconds later. Wait and watch again, or read the head commit's check-runs. [coordinator-inferred 2026-09-10]
+
+**Never in this repository**
+- Never put `blacksmith-*` runner labels in a workflow: this is a public repository and runs on GitHub-hosted runners. [founder-decided 2026-10-02]
