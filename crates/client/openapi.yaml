@@ -99,6 +99,11 @@ tags:
       own clip as long as the take, in sync, over the take's original sound,
       plus a free highlight edit cut between them. A run is owned by the
       server from start to finish, so it completes with no page open.
+  - name: Songs
+    description: |
+      Songs for lyric videos: an audio asset becomes a song with its
+      lyrics timed word by word and its beat grid, and corrected lyrics
+      are timed again against what was heard.
   - name: Quality
     description: |
       The platform's quality check on a finished video: the sound (loudness,
@@ -3409,6 +3414,112 @@ paths:
         '400':
           $ref: '#/components/responses/ProblemResponse'
         '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /songs:
+    post:
+      tags: [Songs]
+      operationId: createSong
+      summary: Make a song from an audio asset, with its lyrics timed word by word and its beat (1 credit per minute).
+      description: >-
+        Make a song from an audio asset you own (an MP3 or WAV of up to 6 minutes). The song's words are transcribed with a time for every word, and its beat grid (tempo and beat times) is read from the sound itself. Costs 1 credit per started minute of audio measured from the file. A song longer than 6 minutes is refused before anything is charged, and a song with no sung words answers 422 and costs nothing. This synchronous call can take up to a minute. Each call makes a new song. Correct the words afterwards with PUT /songs/{id}/lyrics.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSongRequest'
+      responses:
+        '201':
+          description: The song, ready.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Song'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '402':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
+        '429':
+          $ref: '#/components/responses/ProblemResponse'
+        '502':
+          $ref: '#/components/responses/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /songs/{id}:
+    get:
+      tags: [Songs]
+      operationId: getSong
+      summary: Read a song's lines, its words with their times, and its beats.
+      description: >-
+        Read a song: its lines, each with its words and their start and end seconds, the words as they were heard, and its beat grid.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Song'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /songs/{id}/lyrics:
+    put:
+      tags: [Songs]
+      operationId: putSongLyrics
+      summary: Correct or paste a song's lyrics and time them against the song (free).
+      description: >-
+        Replace a ready song's lyrics with your own lines (corrected or pasted). Each word is timed against the words heard in the song: a word that matches a heard word, in order and with case and punctuation aside, takes that word's times, a line sung in a different place is found there, and words that match nothing are spread over the time between their neighbours. Nothing is charged and nothing is sent to a model. The lines answer in the order you sent them.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SongLyricsRequest'
+      responses:
+        '200':
+          description: The song with its lines timed again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Song'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
           $ref: '#/components/responses/ProblemResponse'
         '404':
           $ref: '#/components/responses/ProblemResponse'
@@ -26920,6 +27031,166 @@ components:
           type: string
           nullable: true
           description: The last failure, null after a successful run.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreateSongRequest:
+      type: object
+      additionalProperties: false
+      required: [asset_id]
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+          description: A ready audio asset in your library, up to 6 minutes long.
+        language:
+          type: string
+          pattern: '^[a-z]{2}$'
+          description: Optional ISO-639-1 language hint for the lyrics.
+    SongLyricsRequest:
+      type: object
+      additionalProperties: false
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 500
+          description: The lyrics, one entry per line, in the order they are sung. A line with no words is kept and has no words.
+          items:
+            type: string
+            maxLength: 500
+    SongStatus:
+      type: string
+      enum: [processing, ready, failed]
+      x-enum-varnames: [SongStatusProcessing, SongStatusReady, SongStatusFailed]
+      description: The transcript's state. A song answered by POST /songs is ready; processing means another request is still transcribing it, failed means its transcription did not finish.
+    SongWord:
+      type: object
+      additionalProperties: false
+      required: [text, start, end]
+      properties:
+        text:
+          type: string
+        start:
+          type: number
+          format: double
+          description: Seconds from the start of the song.
+        end:
+          type: number
+          format: double
+    SongLineWord:
+      type: object
+      additionalProperties: false
+      required: [text, start, end, matched]
+      properties:
+        text:
+          type: string
+        start:
+          type: number
+          format: double
+          description: Seconds from the start of the song.
+        end:
+          type: number
+          format: double
+        matched:
+          type: boolean
+          description: True when the times are a heard word's own; false when the word matched nothing heard and its times were placed between its neighbours.
+    SongLine:
+      type: object
+      additionalProperties: false
+      required: [text, start, end, words]
+      properties:
+        text:
+          type: string
+        start:
+          type: number
+          format: double
+          description: The first word's start in seconds. A line with no words starts and ends where the line before it ended.
+        end:
+          type: number
+          format: double
+        words:
+          type: array
+          items:
+            $ref: '#/components/schemas/SongLineWord'
+    SongBeatGrid:
+      type: object
+      additionalProperties: false
+      required: [bpm, period, phase, confidence]
+      properties:
+        bpm:
+          type: number
+          format: double
+        period:
+          type: number
+          format: double
+          description: Seconds between beats.
+        phase:
+          type: number
+          format: double
+          description: The time of the first beat, within one period of the start.
+        confidence:
+          type: number
+          format: double
+          description: How clearly the sound carries this beat, 0 to 1.
+    Song:
+      type: object
+      additionalProperties: false
+      required: [id, asset_id, status, duration_seconds, text, words, lines, lyrics_corrected, beats, credits_charged, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        asset_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/SongStatus'
+        language:
+          type: string
+          nullable: true
+          description: The language the lyrics were heard in.
+        duration_seconds:
+          type: number
+          format: double
+          description: The song's length in seconds, measured from the decoded audio.
+        text:
+          type: string
+          description: The words as heard, in one string.
+        words:
+          type: array
+          description: Every word as heard, with its times. Lyric corrections never change these.
+          items:
+            $ref: '#/components/schemas/SongWord'
+        lines:
+          type: array
+          description: The lyrics by line, each word timed. Before any correction these are the heard words, broken into lines at pauses and sentence ends; after PUT /songs/{id}/lyrics they are your lines.
+          items:
+            $ref: '#/components/schemas/SongLine'
+        lyrics_corrected:
+          type: boolean
+          description: True once lines come from PUT /songs/{id}/lyrics.
+        beat_grid:
+          allOf:
+            - $ref: '#/components/schemas/SongBeatGrid'
+          nullable: true
+          description: The song's tempo and beat phase; null when no steady beat was found.
+        beats:
+          type: array
+          description: Beat times in seconds from the start of the song to its end; empty when no steady beat was found.
+          items:
+            type: number
+            format: double
+        credits_charged:
+          type: integer
+        error:
+          type: string
+          nullable: true
+          description: Why the transcription failed, when status is failed.
         created_at:
           type: string
           format: date-time
