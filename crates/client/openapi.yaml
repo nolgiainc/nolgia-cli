@@ -12790,6 +12790,18 @@ components:
           description: >
             Machine-readable error code. Agent endpoints (`/agent/chat`, `/agent/messages*`, `/agent/sessions*`, `/agent/steps`) set one of the `AgentErrorCode` values. The generation endpoints (`/generate/image`, `/generate/video`, `/generate/audio`, `/generate/3d`, `/generate/set`) set one of the `GenerationErrorCode` values when the refusal has one; a `409` duplicate-submission refusal carries no code, because the status and the named existing job already say what happened, except an `Idempotency-Key` reused for a different request (`idempotency_key_reused`). `POST /jobs/{id}/cancel` sets `job_not_cancellable` on its `409`. The `/bridge/*` endpoints set `app_not_connected`, `language_not_supported`, `capability_not_supported`, `agent_not_allowed`, `organization_key_not_allowed`, `session_disconnected`, `command_not_running` or `command_finished`. The share-link endpoints set `share_password_required`, `share_download_disabled`, `share_links_disabled_by_organization`, `share_password_required_by_organization` or `share_expiry_exceeds_organization_limit`. `GET /film-looks/files/{nlut_sha256}` sets `film_look_file_not_stored` on its `409`. Absent otherwise.
 
+        field:
+          type: string
+          description: >
+            The request field a `validation` refusal is about, by its JSON name (`generate_audio`, `duration_seconds`, `aspect_ratio`, `quality`, `prompt`, `model`, `image_url`), so a client can point at it without reading `detail`. Set by the generation endpoints (and `POST /jobs/cost`, which answers with their refusal) beside `reason`, on the refusals that name one. Absent otherwise.
+
+          examples: ['generate_audio']
+        reason:
+          type: string
+          description: >
+            Why a `validation` refusal refused that field: a stable snake_case identifier a client or a log filter can branch on while `code` stays the class. `audio_always_on` (generate_audio=false on a model whose video.audio is `always`: omit the flag, or pick a model whose video.audio is `optional`), `duration_not_supported`, `aspect_ratio_not_supported`, `quality_not_supported`, `prompt_required`, `prompt_too_long`, `unknown_model`, `start_frame_required` (an image-to-video-only model needs `image_url`), `start_frame_not_supported`. Treat an unrecognised value as plain `validation`. Absent otherwise.
+
+          examples: ['audio_always_on']
         type:
           type: string
           format: uri
