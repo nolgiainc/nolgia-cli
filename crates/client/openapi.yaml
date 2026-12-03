@@ -156,6 +156,17 @@ tags:
       attributes — per timed element, and on the canvas element for the whole
       frame — and as `colorGrade` fields in the `nolgia-edits.json` overlay;
       the render job bakes them into the exported MP4.
+  - name: Film looks
+    description: |
+      NOLGIA's film looks: one shared set of LUT files for editing and
+      colour work, and the rule for which of them a picture gets. A camera
+      input is the picture as the camera recorded it, a log profile such
+      as Sony S-Log3 or plain Rec.709. A conversion corrects one camera
+      input to Rec.709. A film stock is the look of a motion picture film
+      negative, made for each camera input as one file. A grade is a
+      creative look made for Rec.709, laid after the conversion. The list
+      and the files cost nothing; each file is fetched through a link that
+      expires within minutes.
   - name: Motions
     description: |
       The camera-move library for video generation: a static, model-agnostic
@@ -12274,6 +12285,82 @@ paths:
           $ref: '#/components/responses/ProblemResponse'
         default:
           $ref: '#/components/responses/ProblemResponse'
+  /film-looks:
+    get:
+      tags: [Film looks]
+      operationId: listFilmLooks
+      summary: List NOLGIA's film looks, their LUT files, and which files a camera input and a look come to.
+      description: |
+        The set's camera inputs, looks and files, and `plans`: for every
+        camera input with every look, the files to apply in order (by their
+        `nlut_sha256`) and whether the look takes a strength. To find what a
+        picture gets, take the plan whose `camera` and `look` are the ones
+        chosen; nothing else needs working out.
+
+        A film stock is one file, made for that camera input, and always
+        applies whole. A grade is the camera input's conversion to Rec.709
+        (none for Rec.709), then the grade's file; a strength, from
+        `strength_min` to `strength_max` percent, mixes only
+        `strength_file`, the grade. No look is the conversion alone;
+        Rec.709 with no look has no files, so there is nothing to apply.
+
+        Fetch each file with GET /film-looks/files/{nlut_sha256} and check
+        what arrives against `nlut_sha256` and `nlut_bytes`. Signed in, on
+        any plan; the list and the files cost nothing.
+      responses:
+        '200':
+          description: The set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilmLookSet'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /film-looks/files/{nlut_sha256}:
+    get:
+      tags: [Film looks]
+      operationId: getFilmLookFile
+      summary: Get a short-lived link to download one packed film look file.
+      description: |
+        A signed link to one packed LUT file of the set, named by its
+        `nlut_sha256` from GET /film-looks. The link expires about ten
+        minutes after it is made (`expires_at`); ask again for a new one, at
+        no cost. Check the downloaded bytes against `nlut_sha256` and
+        `nlut_bytes`. `cube_sha256` is the SHA-256 of the `.cube` text the
+        packed file unpacks to.
+
+        An id that is not in the set answers 404. A file that is in the set
+        but not yet in NOLGIA's storage answers 409 with code
+        `film_look_file_not_stored` and no link; ask again later.
+      parameters:
+        - name: nlut_sha256
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{64}$'
+          description: The file's id, its `nlut_sha256` from GET /film-looks.
+      responses:
+        '200':
+          description: A link to the file, and the facts to check it by.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilmLookFileLink'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '429':
+          $ref: '#/components/responses/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
   /masks:validate:
     post:
       tags: [Masks]
@@ -12701,7 +12788,7 @@ components:
         code:
           type: string
           description: >
-            Machine-readable error code. Agent endpoints (`/agent/chat`, `/agent/messages*`, `/agent/sessions*`, `/agent/steps`) set one of the `AgentErrorCode` values. The generation endpoints (`/generate/image`, `/generate/video`, `/generate/audio`, `/generate/3d`, `/generate/set`) set one of the `GenerationErrorCode` values when the refusal has one; a `409` duplicate-submission refusal carries no code, because the status and the named existing job already say what happened, except an `Idempotency-Key` reused for a different request (`idempotency_key_reused`). `POST /jobs/{id}/cancel` sets `job_not_cancellable` on its `409`. The `/bridge/*` endpoints set `app_not_connected`, `language_not_supported`, `capability_not_supported`, `agent_not_allowed`, `organization_key_not_allowed`, `session_disconnected`, `command_not_running` or `command_finished`. The share-link endpoints set `share_password_required`, `share_download_disabled`, `share_links_disabled_by_organization`, `share_password_required_by_organization` or `share_expiry_exceeds_organization_limit`. Absent otherwise.
+            Machine-readable error code. Agent endpoints (`/agent/chat`, `/agent/messages*`, `/agent/sessions*`, `/agent/steps`) set one of the `AgentErrorCode` values. The generation endpoints (`/generate/image`, `/generate/video`, `/generate/audio`, `/generate/3d`, `/generate/set`) set one of the `GenerationErrorCode` values when the refusal has one; a `409` duplicate-submission refusal carries no code, because the status and the named existing job already say what happened, except an `Idempotency-Key` reused for a different request (`idempotency_key_reused`). `POST /jobs/{id}/cancel` sets `job_not_cancellable` on its `409`. The `/bridge/*` endpoints set `app_not_connected`, `language_not_supported`, `capability_not_supported`, `agent_not_allowed`, `organization_key_not_allowed`, `session_disconnected`, `command_not_running` or `command_finished`. The share-link endpoints set `share_password_required`, `share_download_disabled`, `share_links_disabled_by_organization`, `share_password_required_by_organization` or `share_expiry_exceeds_organization_limit`. `GET /film-looks/files/{nlut_sha256}` sets `film_look_file_not_stored` on its `409`. Absent otherwise.
 
         type:
           type: string
@@ -29886,6 +29973,184 @@ components:
           items:
             $ref: '#/components/schemas/ColorPreset'
           description: Presets in manifest order.
+    FilmLookSet:
+      type: object
+      required: [set_version, pack_format, points, strength_min, strength_max, cameras, looks, files, plans]
+      description: NOLGIA's film looks, their LUT files, and which files each camera input and look come to.
+      properties:
+        set_version:
+          type: integer
+          description: The set's version. A new set of files is a new version.
+          examples: [1]
+        pack_format:
+          type: integer
+          description: The version of the packed file format.
+          examples: [1]
+        points:
+          type: integer
+          description: Each LUT's points per side (65 is a 65 x 65 x 65 cube).
+          examples: [65]
+        strength_min:
+          type: integer
+          description: The weakest a grade's strength goes, in percent.
+          examples: [10]
+        strength_max:
+          type: integer
+          description: The strongest a grade's strength goes, in percent (the grade whole).
+          examples: [100]
+        cameras:
+          type: array
+          items:
+            $ref: '#/components/schemas/FilmLookCamera'
+          description: The camera inputs, Rec.709 first.
+        looks:
+          type: array
+          items:
+            $ref: '#/components/schemas/FilmLook'
+          description: The looks, `none` first, then the film stocks, then the grades.
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/FilmLookFile'
+          description: Every file of the set.
+        plans:
+          type: array
+          items:
+            $ref: '#/components/schemas/FilmLookPlan'
+          description: Every camera input with every look, in the order of `cameras`, then of `looks`.
+    FilmLookCamera:
+      type: object
+      required: [id, name, input]
+      description: A camera input, the picture as the camera recorded it.
+      properties:
+        id:
+          type: string
+          description: The camera input's id, the value of a plan's `camera`.
+          examples: ['slog3']
+        name:
+          type: string
+          description: The camera input as a person reads it.
+          examples: ['Sony S-Log3']
+        input:
+          type: string
+          description: The camera input as the files' `input` names it.
+          examples: ['Sony S-Log3']
+    FilmLook:
+      type: object
+      required: [id, name, kind, detail]
+      description: A look, the value of a plan's `look`.
+      properties:
+        id:
+          type: string
+          description: The look's id. `none` is the conversion alone.
+          examples: ['kodak-vision3-250d']
+        name:
+          type: string
+          examples: ['Kodak Vision3 250D']
+        kind:
+          type: string
+          enum: [none, stock, grade]
+          x-enum-varnames: [FilmLookKindNone, FilmLookKindStock, FilmLookKindGrade]
+          description: '`stock` is a film stock, `grade` a creative grade, `none` no look.'
+        detail:
+          type: string
+          description: One line on what the look does.
+          examples: ['Daylight negative']
+    FilmLookFile:
+      type: object
+      required: [file, kind, input, camera, points, cube_sha256, nlut_sha256, nlut_bytes]
+      description: One file of the set. `nlut_sha256` is its id.
+      properties:
+        file:
+          type: string
+          description: The LUT's name as a `.cube` file.
+          examples: ['NOLGIA Kodak Vision3 250D Sony S-Log3.cube']
+        kind:
+          type: string
+          enum: [conversion, stock, grade]
+          x-enum-varnames: [FilmLookFileKindConversion, FilmLookFileKindStock, FilmLookFileKindGrade]
+          description: '`conversion` corrects a camera input to Rec.709, `stock` is a film stock made for one camera input, `grade` is a creative grade made for Rec.709.'
+        input:
+          type: string
+          description: The camera input the file is made for (Rec.709 for a grade).
+          examples: ['Sony S-Log3']
+        camera:
+          type: string
+          description: That camera input's id.
+          examples: ['slog3']
+        look:
+          type: string
+          description: The look's id. Absent on a conversion.
+          examples: ['kodak-vision3-250d']
+        points:
+          type: integer
+          description: Points per side.
+          examples: [65]
+        cube_sha256:
+          type: string
+          description: The SHA-256 of the `.cube` text the packed file unpacks to.
+        nlut_sha256:
+          type: string
+          description: The SHA-256 of the packed file; the file's id.
+        nlut_bytes:
+          type: integer
+          format: int64
+          description: The packed file's size in bytes.
+    FilmLookPlan:
+      type: object
+      required: [camera, look, files, has_strength]
+      description: What one camera input and one look come to.
+      properties:
+        camera:
+          type: string
+          description: The camera input's id.
+          examples: ['slog3']
+        look:
+          type: string
+          description: The look's id.
+          examples: ['warm']
+        files:
+          type: array
+          items:
+            type: string
+          description: The files to apply, in order, by their `nlut_sha256`. Empty when there is nothing to apply.
+        has_strength:
+          type: boolean
+          description: True when the look takes a strength (a grade).
+        strength_file:
+          type: string
+          description: The file a strength mixes, by its `nlut_sha256`. Present only when `has_strength` is true.
+    FilmLookFileLink:
+      type: object
+      required: [url, expires_at, file, set_version, cube_sha256, nlut_sha256, nlut_bytes]
+      description: A short-lived link to one packed film look file.
+      properties:
+        url:
+          type: string
+          format: uri
+          description: A signed link to download the packed file. It works until `expires_at`.
+        expires_at:
+          type: string
+          format: date-time
+          description: When the link stops working, about ten minutes after it was made.
+        file:
+          type: string
+          description: The LUT's name as a `.cube` file.
+          examples: ['NOLGIA Kodak Vision3 250D Sony S-Log3.cube']
+        set_version:
+          type: integer
+          description: The set the file belongs to.
+          examples: [1]
+        cube_sha256:
+          type: string
+          description: The SHA-256 of the `.cube` text the packed file unpacks to.
+        nlut_sha256:
+          type: string
+          description: The SHA-256 of the packed file; check the download against it.
+        nlut_bytes:
+          type: integer
+          format: int64
+          description: The packed file's size in bytes.
     CameraMoveStrength:
       type: string
       enum: [subtle, medium, strong]
