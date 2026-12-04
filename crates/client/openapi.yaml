@@ -12297,12 +12297,15 @@ paths:
         picture gets, take the plan whose `camera` and `look` are the ones
         chosen; nothing else needs working out.
 
-        A film stock is one file, made for that camera input, and always
-        applies whole. A grade is the camera input's conversion to Rec.709
-        (none for Rec.709), then the grade's file; a strength, from
-        `strength_min` to `strength_max` percent, mixes only
-        `strength_file`, the grade. No look is the conversion alone;
-        Rec.709 with no look has no files, so there is nothing to apply.
+        A film stock is one file, made for that camera input. A grade is
+        the camera input's conversion to Rec.709 (none for Rec.709), then
+        the grade's file. A strength, from `strength_min` to
+        `strength_max` percent, mixes only `strength_file`, the plan's last
+        file. A grade takes one, and so does a film stock on `rec709`; a
+        film stock from a camera's log always applies whole (mixed with the
+        log picture it would wash out), so its plan has `has_strength`
+        false. No look is the conversion alone; Rec.709 with no look has
+        no files, so there is nothing to apply.
 
         Fetch each file with GET /film-looks/files/{nlut_sha256} and check
         what arrives against `nlut_sha256` and `nlut_bytes`. Signed in, on
@@ -30004,11 +30007,11 @@ components:
           examples: [65]
         strength_min:
           type: integer
-          description: The weakest a grade's strength goes, in percent.
+          description: The weakest a strength goes, in percent (a grade's, or a film stock's on Rec.709).
           examples: [10]
         strength_max:
           type: integer
-          description: The strongest a grade's strength goes, in percent (the grade whole).
+          description: The strongest a strength goes, in percent (the look whole).
           examples: [100]
         cameras:
           type: array
@@ -30128,10 +30131,10 @@ components:
           description: The files to apply, in order, by their `nlut_sha256`. Empty when there is nothing to apply.
         has_strength:
           type: boolean
-          description: True when the look takes a strength (a grade).
+          description: True when the look takes a strength (a grade, or a film stock on `rec709`); false for a film stock from a camera's log, which applies whole, and for no look.
         strength_file:
           type: string
-          description: The file a strength mixes, by its `nlut_sha256`. Present only when `has_strength` is true.
+          description: The file a strength mixes, by its `nlut_sha256`, the plan's last file (the grade, or the film stock on `rec709`). Present only when `has_strength` is true.
     FilmLookFileLink:
       type: object
       required: [url, expires_at, file, set_version, cube_sha256, nlut_sha256, nlut_bytes]
