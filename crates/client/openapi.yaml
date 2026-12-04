@@ -4536,7 +4536,7 @@ paths:
       description: |
         Every desktop app the NOLGIA Bridge connects, always in the same
         order: Blender, After Effects, Premiere Pro, Illustrator, Photoshop,
-        DaVinci Resolve Studio, TouchDesigner.
+        DaVinci Resolve Studio, TouchDesigner, Final Cut Pro.
 
         `status` says whether the app's NOLGIA plugin has shipped
         (`available`) or not yet (`coming_soon`). An available app carries
@@ -19422,12 +19422,12 @@ components:
           description: Ask ElevenLabs to clean background noise out of the recordings before cloning.
     BridgeApp:
       type: string
-      enum: [blender, after_effects, premiere, illustrator, photoshop, resolve, touchdesigner]
-      x-enum-varnames: [BridgeAppBlender, BridgeAppAfterEffects, BridgeAppPremiere, BridgeAppIllustrator, BridgeAppPhotoshop, BridgeAppResolve, BridgeAppTouchdesigner]
+      enum: [blender, after_effects, premiere, illustrator, photoshop, resolve, touchdesigner, final_cut]
+      x-enum-varnames: [BridgeAppBlender, BridgeAppAfterEffects, BridgeAppPremiere, BridgeAppIllustrator, BridgeAppPhotoshop, BridgeAppResolve, BridgeAppTouchdesigner, BridgeAppFinalCut]
       description: |
         A desktop app a NOLGIA plugin connects: Blender, After Effects,
-        Premiere Pro, Illustrator, Photoshop, DaVinci Resolve Studio or
-        TouchDesigner.
+        Premiere Pro, Illustrator, Photoshop, DaVinci Resolve Studio,
+        TouchDesigner or Final Cut Pro.
     DesktopAppStatus:
       type: string
       enum: [coming_soon, available]
@@ -19452,7 +19452,8 @@ components:
           description: |
             The language the app's plugin runs `run` commands in
             (`args.language` on `POST /bridge/commands`): `python`,
-            `extendscript` or `uxp`.
+            `extendscript` or `uxp`. Empty for an app with no scripting
+            (Final Cut Pro), whose plugin runs no code.
           examples: ['extendscript']
         status:
           $ref: '#/components/schemas/DesktopAppStatus'
@@ -30612,7 +30613,7 @@ components:
       enum: [create_image, create_video, create_audio, studio_intent, set, desktop_app, motion_render]
       x-enum-varnames: [PresetTargetKindCreateImage, PresetTargetKindCreateVideo, PresetTargetKindCreateAudio, PresetTargetKindStudioIntent, PresetTargetKindSet, PresetTargetKindDesktopApp, PresetTargetKindMotionRender]
       description: >-
-        How a preset card links out. `create_*` deep-links into a one-shot creation endpoint; `studio_intent` hands off to the Studio agent lane; `set` submits labelled image Outputs through POST /generate/set; `desktop_app` is a Film assistant preset whose work happens in a desktop app on the person's own computer (Blender, After Effects, Premiere Pro, Illustrator, Photoshop, DaVinci Resolve Studio or TouchDesigner): NOLGIA generates nothing and charges nothing when one runs, it hands the agent the preset's `instructions`, and the agent carries them out in the app through the NOLGIA plugin (the `nolgia_app_*` MCP tools). Such a preset has no intake and no credit estimate of its own; NOLGIA generation used inside the workflow is priced as usual. `motion_render` is a motion render preset (a logo sting, a moving background, a glass lower third, a product turntable, a kinetic template or an animated title): its intake's `motion` submit quotes and starts `POST /motion/renders` from the person's answers directly, with no NOLGIA Agent turn, and the render costs 0 credits. Its slug is the element's own preset (`motion-logo-sting`, `motion-background`, `motion-lower-third`, `motion-turntable`; `kinetic-<template>` for a kinetic template and `titles` for an animated title), the one whose visibility opens the element's `/motion` routes.
+        How a preset card links out. `create_*` deep-links into a one-shot creation endpoint; `studio_intent` hands off to the Studio agent lane; `set` submits labelled image Outputs through POST /generate/set; `desktop_app` is a Film assistant preset whose work happens in a desktop app on the person's own computer (Blender, After Effects, Premiere Pro, Illustrator, Photoshop, DaVinci Resolve Studio, TouchDesigner or Final Cut Pro): NOLGIA generates nothing and charges nothing when one runs, it hands the agent the preset's `instructions`, and the agent carries them out in the app through the NOLGIA plugin (the `nolgia_app_*` MCP tools). Such a preset has no intake and no credit estimate of its own; NOLGIA generation used inside the workflow is priced as usual. `motion_render` is a motion render preset (a logo sting, a moving background, a glass lower third, a product turntable, a kinetic template or an animated title): its intake's `motion` submit quotes and starts `POST /motion/renders` from the person's answers directly, with no NOLGIA Agent turn, and the render costs 0 credits. Its slug is the element's own preset (`motion-logo-sting`, `motion-background`, `motion-lower-third`, `motion-turntable`; `kinetic-<template>` for a kinetic template and `titles` for an animated title), the one whose visibility opens the element's `/motion` routes.
     PresetPageCategory:
       type: string
       enum: ['', 'video', 'image', 'assets', 'film-assistant']
@@ -30646,7 +30647,7 @@ components:
           $ref: '#/components/schemas/PresetTargetKind'
         params:
           type: object
-          description: 'Kind-specific link parameters. For `create_image`/`create_video`/`create_audio`: `{"prompt": "...", "model": "..."}` (a starter prompt the user edits before submitting plus a recommended model id). For `studio_intent`: `{"intent": "..."}` (the Studio lane consumes it as `?intent=`). For `set`: `{"model": "<image model id>", "kind": "pack"|"variants", "axis"?: "...", "members": [{"label": "...", "prompt": "..."}] (2 to 8), "shared"?: {aspect_ratio, quality, render_quality, negative_prompt}}`. Any `create_*` target may also carry `style_key`: `{"name": "...", "prompt_fragment": "..."}`, the default style the agent saves once per customer as a saved style (`POST /styles`, with the run''s style key image as `swatch_asset_id`) and reuses through `style_id` on every clip of the run. `name` is 1 to 80 characters, `prompt_fragment` up to 1000. For `desktop_app`: `{"app": "blender"|"after_effects"|"premiere"|"illustrator"|"photoshop"|"resolve"|"touchdesigner", "min_app_version"?: "4.2", "beta"?: false}`, the app the workflow runs in (the same list as the NOLGIA Bridge''s apps), the oldest app version it supports and whether it is marked beta; no other key is accepted, and the stored params always carry `beta`. For `motion_render`: `{"element": "sting"|"background"|"lower_third"|"turntable", "look"?: "...", "aspect"?: "16:9"|"9:16"|"1:1"|"4:5", "formats"?: ["mp4"|"prores"|"png"], "transparent"?: true}`, the element and the defaults its form starts from, checked like `POST /motion/quote` checks a form (a background''s look is one of silk, coral_silk, mesh, chrome, aurora, ember, light_leak; a lower third''s is lower or card; a sting and a turntable take none; a background is never transparent and an MP4 never is); no other key is accepted. A lower third comes in 16:9 or 9:16, and its `transparent` follows the clip: a transparent file without one, a normal video over one, so its target cannot set `transparent: false`. A kinetic template is `{"element": "kinetic", "template": "<one of the 13>", "copy"?: {...}, "aspect"?, "formats"?, "transparent"?}`: `copy` is the template''s copy structure the steps fill (which scene shows which media slot, how many chapters; the template''s own form, unknown fields refused), and the preset must be `kinetic-<template>`. An animated title is `{"element": "title", "style"?: "<a drawn title style>", "aspect"?: "16:9"|"9:16", "formats"?, "transparent"?}` (no look and no palette: a title keeps its style''s colours; over the person''s clip it is a normal video), and the preset must be `titles`.'
+          description: 'Kind-specific link parameters. For `create_image`/`create_video`/`create_audio`: `{"prompt": "...", "model": "..."}` (a starter prompt the user edits before submitting plus a recommended model id). For `studio_intent`: `{"intent": "..."}` (the Studio lane consumes it as `?intent=`). For `set`: `{"model": "<image model id>", "kind": "pack"|"variants", "axis"?: "...", "members": [{"label": "...", "prompt": "..."}] (2 to 8), "shared"?: {aspect_ratio, quality, render_quality, negative_prompt}}`. Any `create_*` target may also carry `style_key`: `{"name": "...", "prompt_fragment": "..."}`, the default style the agent saves once per customer as a saved style (`POST /styles`, with the run''s style key image as `swatch_asset_id`) and reuses through `style_id` on every clip of the run. `name` is 1 to 80 characters, `prompt_fragment` up to 1000. For `desktop_app`: `{"app": "blender"|"after_effects"|"premiere"|"illustrator"|"photoshop"|"resolve"|"touchdesigner"|"final_cut", "min_app_version"?: "4.2", "beta"?: false}`, the app the workflow runs in (the same list as the NOLGIA Bridge''s apps), the oldest app version it supports and whether it is marked beta; no other key is accepted, and the stored params always carry `beta`. For `motion_render`: `{"element": "sting"|"background"|"lower_third"|"turntable", "look"?: "...", "aspect"?: "16:9"|"9:16"|"1:1"|"4:5", "formats"?: ["mp4"|"prores"|"png"], "transparent"?: true}`, the element and the defaults its form starts from, checked like `POST /motion/quote` checks a form (a background''s look is one of silk, coral_silk, mesh, chrome, aurora, ember, light_leak; a lower third''s is lower or card; a sting and a turntable take none; a background is never transparent and an MP4 never is); no other key is accepted. A lower third comes in 16:9 or 9:16, and its `transparent` follows the clip: a transparent file without one, a normal video over one, so its target cannot set `transparent: false`. A kinetic template is `{"element": "kinetic", "template": "<one of the 13>", "copy"?: {...}, "aspect"?, "formats"?, "transparent"?}`: `copy` is the template''s copy structure the steps fill (which scene shows which media slot, how many chapters; the template''s own form, unknown fields refused), and the preset must be `kinetic-<template>`. An animated title is `{"element": "title", "style"?: "<a drawn title style>", "aspect"?: "16:9"|"9:16", "formats"?, "transparent"?}` (no look and no palette: a title keeps its style''s colours; over the person''s clip it is a normal video), and the preset must be `titles`.'
     Preset:
       type: object
       additionalProperties: false
