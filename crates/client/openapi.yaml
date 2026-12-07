@@ -12307,8 +12307,15 @@ paths:
         false. No look is the conversion alone; Rec.709 with no look has
         no files, so there is nothing to apply.
 
+        Offer a person the looks whose `listed` is true, grouped by
+        `family` if you group them. A look that is not listed is an
+        earlier picture of a stock, kept so a clip that already has it
+        keeps its picture: it has its plans and files like any other, and
+        a listed look of the same `name` took its place for new choices.
+
         Fetch each file with GET /film-looks/files/{nlut_sha256} and check
-        what arrives against `nlut_sha256` and `nlut_bytes`. Signed in, on
+        what arrives against `nlut_sha256` and `nlut_bytes`. Read each file
+        at its own `points`: the files of one set can differ. Signed in, on
         any plan; the list and the files cost nothing.
       responses:
         '200':
@@ -16106,7 +16113,13 @@ components:
         resolution tiers. Alibaba Wan 3.0 (`wan-3.0`) renders 5-30 second
         clips at 480p/720p/1080p from text or a start image, and is the
         default text-to-video route. Wan 3.0 Prime (`wan-3.0-prime`) is its
-        fast variant on the same range and tiers. Wan 2.7 (`wan-2.7`) renders
+        fast variant on the same range and tiers. Alibaba HappyWan
+        (`happywan`), the successor to Wan 3.0, renders 2-45 second clips at
+        480p/720p/1080p (default 1080p) from text, or from a start image
+        with an optional end image, in 16:9, 9:16, 1:1, 4:3, 3:4 or 21:9,
+        with sound that `generate_audio: false` turns off; it takes no seed
+        and no negative prompt. HappyWan Prime (`happywan-prime`) is its
+        faster variant on the same range and tiers. Wan 2.7 (`wan-2.7`) renders
         5-10 second clips at 720p/1080p from text, a start and/or end image,
         or up to 4 reference images - the only reference-to-video route
         outside the Seedance family. Wan 2.6 (`wan-2.6`) renders exactly 5 or
@@ -16217,6 +16230,8 @@ components:
         - flux-3-video
         - wan-3.0
         - wan-3.0-prime
+        - happywan
+        - happywan-prime
         - wan-2.7
         - wan-2.6
         - happyhorse-1.1
@@ -17379,7 +17394,7 @@ components:
           type: string
           nullable: true
           description: >-
-            Final-frame image (https URL) for start+end frame pinning on models that support it (Seedance 2.0 Pro i2v, Seedance 2.5, Seedance 2.0 Fast and Mini, FLUX 3 Video, MiniMax H3, MiniMax H3 Max i2v). See `references.end_frame` on `GET /models`, which is authoritative; Kling v3 i2v does not take an end frame. Requires `image_url` (the start frame). Mutually exclusive with `end_image_asset_id`. You can also pass the id of one of your own image assets here instead of a URL: it is used as `end_image_asset_id`.
+            Final-frame image (https URL) for start+end frame pinning on models that support it (Seedance 2.0 Pro i2v, Seedance 2.5, Seedance 2.0 Fast and Mini, FLUX 3 Video, MiniMax H3, MiniMax H3 Max i2v, HappyWan, HappyWan Prime). See `references.end_frame` on `GET /models`, which is authoritative; Kling v3 i2v does not take an end frame. Requires `image_url` (the start frame). Mutually exclusive with `end_image_asset_id`. You can also pass the id of one of your own image assets here instead of a URL: it is used as `end_image_asset_id`.
         end_image_asset_id:
           type: string
           format: uuid
@@ -29991,21 +30006,17 @@ components:
           description: Presets in manifest order.
     FilmLookSet:
       type: object
-      required: [set_version, pack_format, points, strength_min, strength_max, cameras, looks, files, plans]
-      description: NOLGIA's film looks, their LUT files, and which files each camera input and look come to.
+      required: [set_version, pack_format, strength_min, strength_max, cameras, looks, files, plans]
+      description: NOLGIA's film looks, their LUT files, and which files each camera input and look come to. The set has no points of its own; each file says its own `points`.
       properties:
         set_version:
           type: integer
           description: The set's version. A new set of files is a new version.
-          examples: [1]
+          examples: [3]
         pack_format:
           type: integer
           description: The version of the packed file format.
           examples: [1]
-        points:
-          type: integer
-          description: Each LUT's points per side (65 is a 65 x 65 x 65 cube).
-          examples: [65]
         strength_min:
           type: integer
           description: The weakest a strength goes, in percent (a grade's, or a film stock's on Rec.709).
@@ -30023,7 +30034,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FilmLook'
-          description: The looks, `none` first, then the film stocks, then the grades.
+          description: Every look, `none` first, then the film stocks, then the grades, then the looks that are no longer listed. Offer a person only the looks whose `listed` is true; keep an unlisted one on a clip that already has it.
         files:
           type: array
           items:
@@ -30053,25 +30064,35 @@ components:
           examples: ['Sony S-Log3']
     FilmLook:
       type: object
-      required: [id, name, kind, detail]
+      required: [id, name, kind, detail, listed]
       description: A look, the value of a plan's `look`.
       properties:
         id:
           type: string
-          description: The look's id. `none` is the conversion alone.
-          examples: ['kodak-vision3-250d']
+          description: The look's id. `none` is the conversion alone. An id names one picture for good; a new picture of a stock comes under a new id.
+          examples: ['kodak-portra-400']
         name:
           type: string
-          examples: ['Kodak Vision3 250D']
+          examples: ['Kodak Portra 400']
         kind:
           type: string
           enum: [none, stock, grade]
           x-enum-varnames: [FilmLookKindNone, FilmLookKindStock, FilmLookKindGrade]
           description: '`stock` is a film stock, `grade` a creative grade, `none` no look.'
+        family:
+          type: string
+          enum: [negative, reversal, bw, grade]
+          x-enum-varnames: [FilmLookFamilyNegative, FilmLookFamilyReversal, FilmLookFamilyBw, FilmLookFamilyGrade]
+          description: 'How the looks are grouped: a film stock is a `negative`, a `reversal` (slide film) or `bw` (black and white); a grade is `grade`. Absent on `none`.'
+          examples: ['negative']
+        listed:
+          type: boolean
+          description: 'Always answered. True for a look to offer a person. False for a look kept only for the clips that already use it: its plans and files stay and it applies as before, but no picker offers it for a new choice, because a listed look of the same `name` took its place.'
+          examples: [true]
         detail:
           type: string
           description: One line on what the look does.
-          examples: ['Daylight negative']
+          examples: ['Stills negative, portraits']
     FilmLookFile:
       type: object
       required: [file, kind, input, camera, points, cube_sha256, nlut_sha256, nlut_bytes]
@@ -30080,7 +30101,7 @@ components:
         file:
           type: string
           description: The LUT's name as a `.cube` file.
-          examples: ['NOLGIA Kodak Vision3 250D Sony S-Log3.cube']
+          examples: ['NOLGIA Kodak Portra 400 Sony S-Log3.cube']
         kind:
           type: string
           enum: [conversion, stock, grade]
@@ -30097,11 +30118,11 @@ components:
         look:
           type: string
           description: The look's id. Absent on a conversion.
-          examples: ['kodak-vision3-250d']
+          examples: ['kodak-portra-400']
         points:
           type: integer
-          description: Points per side.
-          examples: [65]
+          description: This file's points per side (33 is a 33 x 33 x 33 cube). Files of one set can differ; read each file at its own.
+          examples: [33]
         cube_sha256:
           type: string
           description: The SHA-256 of the `.cube` text the packed file unpacks to.
@@ -30152,11 +30173,11 @@ components:
         file:
           type: string
           description: The LUT's name as a `.cube` file.
-          examples: ['NOLGIA Kodak Vision3 250D Sony S-Log3.cube']
+          examples: ['NOLGIA Kodak Portra 400 Sony S-Log3.cube']
         set_version:
           type: integer
           description: The set the file belongs to.
-          examples: [1]
+          examples: [3]
         cube_sha256:
           type: string
           description: The SHA-256 of the `.cube` text the packed file unpacks to.
