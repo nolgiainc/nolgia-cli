@@ -20886,6 +20886,8 @@ components:
           format: double
           minimum: 0
           maximum: 1
+          description: >-
+            Film grain. Its standard deviation, seen with the frame's long side at 1920 pixels, is 6.5 levels of 8-bit luma per unit (the texture picks' fine 0.35, medium 0.6 and heavy 0.8 are 2.3, 3.9 and 5.2 levels). It is clumped into dye clouds that grow with the strength and scale with the frame, none at or under level 24, full from level 100 to 160 and a fifth of it from level 245 up, and changes R, G and B by one factor per color layer (one layer on a black-and-white frame). With no grain picked, the assembler writes it from the frame's film stock on its format, from the stocks' data sheets: none on a digital format or grade.
         vignette:
           type: number
           format: double
