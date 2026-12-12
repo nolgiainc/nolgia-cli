@@ -20953,7 +20953,7 @@ components:
           description: A single-hue wash (Color palette Single hue picked) at this strength. The colour the graded frame leans to is measured first (the peak of its colours, weighted by how strong each is), the frame is made black and white as mono 1 does, the textures go on, then every pixel takes that one colour at its own luminance. A frame with almost no colour is left as it is.
         palette:
           type: string
-          description: The finish grade of the Color palette picked (warm, cool, split, teal_orange, pastel, primaries, desaturated, earth, technicolor), drawn on the frame after the black point, exactly, whatever the model drew. Each is a colorist's grade written as data (white balance, a channel mixer, the color wheel and curves). Black & white, Sepia and Single hue use mono, sepia and wash.
+          description: The finish grade of the Color palette picked (warm, cool, split, teal_orange, pastel, primaries, desaturated, earth, technicolor), drawn on the frame after the black point, exactly, whatever the model drew. Each is a colorist's grade written as data (white balance, a channel mixer, the color wheel and curves). Black & white, Sepia and Single hue use mono, sepia and wash. With no Color palette picked, a look may bring its own on a frame in color, Sodium Night its split (steel-blue shadows, amber highlights).
         blacks:
           type: string
           description: The finish grade of the Blacks picked (crushed, rich, lifted), a curve drawn after the palette's grade.
