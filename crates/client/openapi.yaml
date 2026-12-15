@@ -9449,7 +9449,7 @@ paths:
       operationId: createFeedbackAttachment
       summary: Reserve an upload for a screenshot or recording to attach to feedback.
       description: >
-        Returns a short-lived signed URL the client PUTs the file to, with the exact `Content-Type` it declared. The file stays private: only NOLGIA staff can open it. It is attached by passing the returned `id` in `attachment_ids` when the feedback is submitted; metadata (EXIF, location, comments) is stripped at that point. Images (PNG, JPEG, WebP, GIF) up to 10 MB, videos (MP4, QuickTime, WebM) up to 50 MB. Unused uploads are deleted after a day. `429` past 30 uploads an hour.
+        Returns a short-lived signed URL the client PUTs the file to, with the exact `Content-Type` it declared. The file stays private: only NOLGIA staff can open it. It is attached by passing the returned `id` in `attachment_ids` when the feedback is submitted; metadata (EXIF, location, comments) is stripped at that point. Images (PNG, JPEG, WebP, GIF) up to 10 MB, videos (MP4, QuickTime, WebM) up to 200 MB. Unused uploads are deleted after a day. `429` past 30 uploads an hour.
 
       requestBody:
         required: true
@@ -24781,7 +24781,7 @@ components:
           type: integer
           format: int64
           minimum: 1
-          description: The file's size; images up to 10 MB, videos up to 50 MB.
+          description: The file's size; images up to 10 MB, videos up to 200 MB.
     FeedbackAttachmentUpload:
       type: object
       additionalProperties: false
