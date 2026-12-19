@@ -7076,6 +7076,62 @@ paths:
         default:
           $ref: '#/components/responses/ProblemResponse'
   /multicam/runs:
+    get:
+      tags: [Multicam]
+      operationId: listMulticamRuns
+      summary: List your Multicam runs, newest first.
+      description: |
+        The caller's Multicam runs, newest first, in the same space as
+        `GET /multicam/runs/{id}` reads them: your own personal runs, or every
+        run in the active organization. Each row is what a list of past jobs
+        needs: the status and how many angles are ready, the take with its
+        poster, each angle's state with its delivered clip and poster, the
+        highlight edit, and the run's kept Studio timeline (`composition_id`)
+        when it has one. Read a run in full with `GET /multicam/runs/{id}`.
+
+        `status=active` lists the runs still making something; `finished`
+        lists the ones that have settled (finished or stopped). Pages are small
+        (6 rows unless `limit` says otherwise); pass `next_cursor` back as
+        `cursor` for the next page. Reading the list never advances a run: the
+        server does that on its own.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: '`active`: runs still making something (`status: running`). `finished`: runs that have settled (`finished` or `canceled`). Both when omitted.'
+          schema:
+            type: string
+            enum: [active, finished]
+            x-enum-varnames: [MulticamRunListActive, MulticamRunListFinished]
+        - name: limit
+          in: query
+          required: false
+          description: How many runs to return, from 1 to 20. Returns up to 6 when omitted.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque next_cursor from a previous page.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The runs, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MulticamRunList'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
     post:
       tags: [Multicam]
       operationId: createMulticamRun
@@ -7473,10 +7529,14 @@ paths:
 
         Constraints: the path must be relative (no leading `/`), must not
         contain `.` or `..` segments, and is at most 200 characters; the
-        decoded content is at most 25 MiB; a composition holds at most 200
+        decoded content is at most 24 MiB; a composition holds at most 200
         files; the content type must be one of text/html, text/css,
-        application/javascript, application/json, application/xml, or any
-        image/*, video/*, audio/*, or font/* type.
+        application/javascript, application/json, application/xml,
+        model/gltf-binary, model/gltf+json, application/octet-stream (a
+        `.bin` or `.hdr` path only), or any image/*, video/*, audio/*, or
+        font/* type. A larger file (up to 300 MiB, such as a 3D model) is
+        uploaded to the library (`POST /assets/uploads`) and copied in with
+        `asset_id`. A .glb or .gltf that is not glTF 2.0 is refused (422).
 
         A write that is refused (409, 403, 404, the file limit) changes
         nothing: the stored file stays exactly as it was. When the file
@@ -9187,7 +9247,7 @@ paths:
           in: query
           required: false
           description: >
-            Restrict the feed to events caused by the given chat session — the job's `agent_session_id` or an agent upload's `metadata.agent_session_id`. Scoped to the caller's own events. Composition and render events, which carry no session attribution, are excluded when this is set.
+            Restrict the feed to events caused by the given chat session — the job's `agent_session_id` or an agent upload's `metadata.agent_session_id`. Scoped to the caller's own events. Composition and render events match the chat whose agent made the composition; a composition made anywhere else (the website, a person's own CLI or API key) is excluded when this is set.
 
           schema:
             type: string
@@ -14817,17 +14877,20 @@ components:
           description: |
             True when a reference run (not an `edit` or an `extend`) over one
             reference video from your Library (`video_asset_ids`) longer than
-            `video_refs_total_max_seconds` is not refused: the first
-            `video_refs_total_max_seconds` of the clip are used, from
+            `video_refs_total_max_seconds` is not refused: the part the shot
+            uses (the render's length plus a short handle, at most
+            `video_refs_total_max_seconds`) is used, from
             `reference_start_seconds` when the request names one, and only
-            that part is sent and billed. A `duration_seconds` longer than the
-            model then renders beside that part is made and charged at the
-            longest it does (Wan 3.0 and Wan 3.0 Prime take a 15 s clip and
-            render up to 15 s with it). The quote and the job's `warnings` say
-            which part is used and how long the video is, so show that before
-            the customer pays. Several reference videos together, and a raw
-            `video_urls` entry, are still held to the limit. Absent (never
-            false) on every other model.
+            that part is sent and billed. Where the model bounds clip plus
+            render, a `duration_seconds` longer than it then renders beside
+            that part is made and charged at the longest it does (Wan 3.0 and
+            Wan 3.0 Prime take a 15 s clip and render up to 15 s with it).
+            Seedance 2.5 takes up to 30 s of the clip and renders the length
+            asked. The quote and the job's `warnings` say which part is used
+            and how long the video is, so show that before the customer pays.
+            Several reference videos together, and a raw `video_urls` entry,
+            are still held to the limit. Absent (never false) on every other
+            model.
         video_refs_total_max_bytes:
           type: integer
           format: int64
@@ -14844,9 +14907,9 @@ components:
           type: integer
           minimum: 1
           description: |
-            Smallest shorter edge, in pixels, of each reference video (the
-            Seedance 2.0 reference-to-video route takes 480p to 720p input).
-            Published together with `video_refs_max_short_edge`. The API
+            Smallest shorter edge, in pixels, of each reference video.
+            Published together with `video_refs_max_short_edge`. No model
+            publishes one today: Seedance 2.0 Pro r2v takes 480p to 4K. The API
             refuses a stored asset whose recorded width and height put its
             shorter edge outside the pair with a 400 naming the limit; a raw
             `video_urls` entry carries no stored metadata and is left to the
@@ -15768,7 +15831,7 @@ components:
           format: int64
           minimum: 1
           description: >
-            Exact size of the file in bytes. Verified against the uploaded object on completion. Limits: 50 GiB for video, 5 GiB for audio, 100 MiB for images, 200 MiB for 3D models.
+            Exact size of the file in bytes. Verified against the uploaded object on completion. Limits: 50 GiB for video, 5 GiB for audio, 100 MiB for images, 500 MiB for 3D models (.glb, checked as glTF 2.0 on completion).
 
         tags:
           type: array
@@ -15794,6 +15857,11 @@ components:
           description: >
             Files the uploaded asset into this caller-owned project directly (no tag matching involved); an unknown or foreign project returns 400. Without it, the asset lands in the default "Library" project.
 
+        resumable:
+          type: boolean
+          description: >
+            Ask for a resumable upload, for large files: `upload_url` is then a Cloud Storage resumable session (valid for a week). Send the file in chunks with `PUT <upload_url>` and `Content-Range: bytes <first>-<last>/<size>` (each chunk but the last a multiple of 256 KiB); after a dropped connection, `PUT` with `Content-Range: bytes */<size>` answers 308 and a `Range` header saying what arrived. The session takes exactly `size_bytes`. The response's `resumable` says whether a session was made; when false, PUT the file once.
+
     AssetUpload:
       type: object
       additionalProperties: false
@@ -15816,7 +15884,10 @@ components:
         expires_at:
           type: string
           format: date-time
-          description: Expiry of `upload_url` (30 minutes after creation).
+          description: Expiry of `upload_url` (30 minutes after creation; a week for a resumable session).
+        resumable:
+          type: boolean
+          description: True when `upload_url` is a resumable session; send the bytes in `Content-Range` chunks, with no Content-Type.
     AssetStatus:
       type: string
       enum: [uploading, ready]
@@ -16180,6 +16251,20 @@ components:
         soundtrack at 720p/1080p from text, a start frame with an optional end
         frame, or up to 8 reference images (`@Image1`, `@Image2` in the
         prompt).
+        Kling 4.5 Preview (`kling-v4-5-preview`) renders 3 to 45 second clips
+        in one pass with its own soundtrack at 480p/1080p (default 1080p; 480p
+        is a cheaper draft tier) from text in 16:9, 9:16, 1:1, 4:3, 3:4 or
+        21:9, or from a start frame with an optional end frame (the frames
+        are `@image_1` and `@image_2` in the prompt, and the clip takes their
+        shape); it takes no seed, no negative prompt and no reference images.
+        Meta Muse Video 2 (`muse-video-2`) renders 4 to 30 second clips with
+        its own soundtrack at 720p in 16:9, 9:16, 1:1, 4:3, 3:4 or 21:9, from
+        text, from a start frame, or from references: up to 20 images and 5
+        audio clips (`@Image1`, `@Audio1` in the prompt) and up to 5 videos
+        (`@Video1`), each at least 4 seconds and 30 seconds together. A
+        request with reference videos is billed for their seconds as well as
+        the clip's. A start frame cannot be combined with references, and it
+        takes no seed, no negative prompt and no end frame.
         Kling motion control (`kling-v3-motion-control`) is the human motion
         transfer entry: one driver video plus one performer still produces
         output copying the driver's motion, timing and camera at the driver's
@@ -16190,7 +16275,7 @@ components:
         source's duration and framing, and it takes no reference images.
         Gemini Omni 1.2 Edit (`omni-1.2-flash-edit`) rewrites one required 3
         to 15 second source clip (a video asset with a stored duration, up to
-        32 MB) at 360p, 720p (default), 1080p or 4k, with up to 2 reference
+        10 GB) at 360p, 720p (default), 1080p or 4k, with up to 2 reference
         images, and is billed at the source's length; the output keeps the
         source's duration and framing.
         Seedance 1.5 Pro (`seedance-1-5-pro`) is RETIRED: ByteDance shuts it
@@ -16222,6 +16307,7 @@ components:
         - kling-v3-omni-audio
         - kling-o1
         - kling-v4
+        - kling-v4-5-preview
         - seedance-2.0-pro-t2v
         - seedance-2.0-pro-i2v
         - seedance-2.0-pro-r2v
@@ -16258,6 +16344,7 @@ components:
         - heygen-avatar-iv
         - runway-aleph-2
         - runway-gen-4.5
+        - muse-video-2
     VideoPromptEnhanceRequest:
       type: object
       additionalProperties: false
@@ -17405,7 +17492,7 @@ components:
           type: string
           nullable: true
           description: >-
-            Final-frame image (https URL) for start+end frame pinning on models that support it (Seedance 2.0 Pro i2v, Seedance 2.5, Seedance 2.0 Fast and Mini, FLUX 3 Video, MiniMax H3, MiniMax H3 Max i2v, HappyWan, HappyWan Prime). See `references.end_frame` on `GET /models`, which is authoritative; Kling v3 i2v does not take an end frame. Requires `image_url` (the start frame). Mutually exclusive with `end_image_asset_id`. You can also pass the id of one of your own image assets here instead of a URL: it is used as `end_image_asset_id`.
+            Final-frame image (https URL) for start+end frame pinning on models that support it (Seedance 2.0 Pro i2v, Seedance 2.5, Seedance 2.0 Fast and Mini, FLUX 3 Video, MiniMax H3, MiniMax H3 Max i2v, HappyWan, HappyWan Prime, Kling 4.0, Kling 4.5 Preview). See `references.end_frame` on `GET /models`, which is authoritative; Kling v3 i2v does not take an end frame. Requires `image_url` (the start frame). Mutually exclusive with `end_image_asset_id`. You can also pass the id of one of your own image assets here instead of a URL: it is used as `end_image_asset_id`.
         end_image_asset_id:
           type: string
           format: uuid
@@ -17417,7 +17504,7 @@ components:
           nullable: true
           maxItems: 10
           description: >-
-            Reference videos for models with `references.video_refs_max > 0` on `GET /models` (`seedance-2.5`: up to 10; `seedance-2.0-pro-r2v`: up to 3; `minimax-h3` takes none), given as ids of your video assets — the server resolves each to a signed URL and forwards them as the provider's `video_urls`. Address them in the prompt as `@Video1`..`@VideoN` (optionally with `[0-3s]`-style timeline markers). Provider constraints, enforced where asset metadata allows: at most `video_refs_max` videos combined with `video_urls` (never more than 10), MP4/MOV, at most `video_refs_total_max_bytes` each and combined (200 MB on Seedance 2.5 and Seedance 2.0 Pro r2v, which send a set over 50 MB as compressed copies of at most 1080p; your files are unchanged). Seedance 2.5 takes 2–30 seconds combined (extend or edit a clip of up to 30 seconds on its omni-reference route); Seedance 2.0 Pro r2v takes 2–15 seconds combined and additionally requires 480p–720p input. This is the recommended way to pass reference videos.
+            Reference videos for models with `references.video_refs_max > 0` on `GET /models` (`seedance-2.5`: up to 10; `seedance-2.0-pro-r2v`: up to 3; `minimax-h3` takes none), given as ids of your video assets — the server resolves each to a signed URL and forwards them as the provider's `video_urls`. Address them in the prompt as `@Video1`..`@VideoN` (optionally with `[0-3s]`-style timeline markers). Provider constraints, enforced where asset metadata allows: at most `video_refs_max` videos combined with `video_urls` (never more than 10), MP4/MOV, at most `video_refs_total_max_bytes` each and combined (10 GB; a set larger than the provider takes, over 50 MB on Seedance 2.5 and Seedance 2.0 Pro r2v, is sent as compressed copies of at most 1080p, and your files are unchanged). Seedance 2.5 takes 2 to 30 seconds combined (extend or edit a clip of up to 30 seconds on its omni-reference route; on a reference run, one longer clip is cut to the part the shot uses, see `references.video_refs_longer_is_cut`); Seedance 2.0 Pro r2v takes 2 to 15 seconds combined at 480p to 4K (a clip outside the provider's frame bounds is sent as a copy that fits, at no extra cost). This is the recommended way to pass reference videos.
 
 
             Pricing: on `flux-3-video`, attaching a reference video selects the provider's video-continuation mode, which it bills well above the text/image rate — such a request is charged the continuation price (120 credits per 5s at `hd`, 150 at `fhd`) rather than the 48/81 published on `GET /pricing/models`, and scales with duration from there. The job's reservation carries the exact amount charged. No other model charges a continuation premium.
@@ -17449,9 +17536,10 @@ components:
             is sent and billed: a 30 s clip under a 4 s shot is priced as 4 s
             of footage, not 30. The job's `warnings` say which part was used.
             On a model that publishes `references.video_refs_longer_is_cut`
-            (Wan 3.0 and Wan 3.0 Prime), a clip longer than the model takes
-            runs on its first `references.video_refs_total_max_seconds` from
-            here instead of being refused.
+            (Wan 3.0, Wan 3.0 Prime and Seedance 2.5), a clip longer than the
+            model takes runs on the part from here the shot uses, at most
+            `references.video_refs_total_max_seconds`, instead of being
+            refused.
         edit_target:
           type: string
           nullable: true
@@ -22288,18 +22376,22 @@ components:
     PutCompositionFileRequest:
       type: object
       additionalProperties: false
-      required: [content_base64, content_type]
+      required: [content_type]
       properties:
         content_base64:
           type: string
           minLength: 1
-          maxLength: 35000000
-          description: Base64-encoded file contents (max 25 MiB decoded).
+          maxLength: 33554432
+          description: Base64-encoded file contents (max 24 MiB decoded). Send this or `asset_id`.
+        asset_id:
+          type: string
+          format: uuid
+          description: A ready library asset of this `content_type` to copy in instead (up to 300 MiB).
         content_type:
           type: string
           minLength: 1
           maxLength: 255
-          description: 'MIME type of the file. Allowed: text/html, text/css, application/javascript, application/json, application/xml, image/*, video/*, audio/*, font/*.'
+          description: 'MIME type of the file. Allowed: text/html, text/css, application/javascript, application/json, application/xml, model/gltf-binary, model/gltf+json, application/octet-stream (`.bin`/`.hdr` only), image/*, video/*, audio/*, font/*.'
           examples: ['text/html']
     CompositionSignedUrlsRequest:
       type: object
@@ -23075,7 +23167,7 @@ components:
           type: string
           format: uuid
           description: >
-            The chat session whose agent turn caused this event's job or asset — the job's `agent_session_id`, or an agent upload's `metadata.agent_session_id`. Present on generation and asset events attributed to a session; absent for events with no session attribution (compositions, renders).
+            The chat session whose agent turn caused this event's job or asset (the job's `agent_session_id`, or an agent upload's `metadata.agent_session_id`), or, on composition and render events, the chat whose agent made the composition. Absent for events with no session attribution, such as a composition made on the website.
 
     ActivityEvent:
       type: object
@@ -28245,6 +28337,7 @@ components:
           type: string
         generate_audio:
           type: boolean
+          description: Ignored; leave it out. No Multicam render makes a soundtrack of its own, and the price is the same either way.
         parts:
           type: array
           minItems: 1
@@ -28264,6 +28357,38 @@ components:
             maxLength: 64
           description: >-
             The angles, in order (`angle_id` of each shot, `custom` for your own words); one per shot. With them, each angle is priced on the engine it will render on (`shot_prices`): on a take with no clear person some angles render on engines made for products. Without them every angle is priced as `video_task: reference`.
+        items:
+          type: array
+          maxItems: 10
+          description: >-
+            Pictures of things in the take that must stay exactly as filmed in every angle: a garment with a print, shoes, jewelry, a vehicle, a prop. Each is sent to every angle that can take it as a reference image (`element_asset_ids`, `@Image1`, `@Image2` ...) and the angle's words name it and ask for it exactly as in its picture (print, logo, text, colors, shape). A model takes up to its `references.element_refs_max` of them beside the take; `POST /multicam/quote` says which cannot go (`items_note`) and a run with more than the model takes is refused with `400` naming them. Pictures go through the reference path that sends providers a copy under 10 MB, so a large photo is fine.
+          items:
+            $ref: '#/components/schemas/MulticamItemInput'
+    MulticamItemInput:
+      type: object
+      additionalProperties: false
+      required: [asset_id]
+      description: One picture of a thing in the take that must stay exactly as filmed.
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+          description: 'A ready image in your Library: a flat product photo, or a clean crop of the item.'
+        name:
+          type: string
+          maxLength: 40
+          description: 'A short name for it (`hoodie`, `watch`). The angle''s words call it by this name; without one it is "an item".'
+    MulticamItem:
+      type: object
+      additionalProperties: false
+      required: [asset_id]
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          nullable: true
     MulticamQuotePart:
       type: object
       additionalProperties: false
@@ -28320,6 +28445,14 @@ components:
           items:
             $ref: '#/components/schemas/MulticamQuoteShot'
           description: 'Each angle''s price on the engine it renders on, when `angles` were sent; `credits` is their sum.'
+        item_slots:
+          type: integer
+          description: 'How many item pictures the model takes beside the take (its `references.element_refs_max`, at most 10).'
+        items_note:
+          type: string
+          nullable: true
+          description: >-
+            Set when `items` were sent and some cannot go: the items past what the model takes (`POST /multicam/runs` refuses the job until they are removed), or the angles that take no item pictures (on a take with no clear person, Slow push-in is made from two real frames of the take). One or two sentences to show before Generate.
     MulticamEngine:
       type: string
       enum: [reference, edit, frames]
@@ -28459,7 +28592,8 @@ components:
           $ref: '#/components/schemas/AspectRatio'
         generate_audio:
           type: boolean
-          description: Sent with every render, as on `POST /generate/video`. Each delivered clip carries the take's own sound either way.
+          description: >-
+            Ignored; leave it out. A Multicam render never makes a soundtrack of its own: each render is sent with `generate_audio: false` where the model has the switch and delivered with no sound stream, and each clip the run makes carries the take's own sound, or none when the take has none.
         project_id:
           type: string
           format: uuid
@@ -28483,6 +28617,13 @@ components:
             The highlight edit's cut list, in order, covering the take. Leave it out (or send fewer than two) for no highlight edit.
           items:
             $ref: '#/components/schemas/MulticamSegment'
+        items:
+          type: array
+          maxItems: 10
+          description: >-
+            Pictures of things in the take that must stay exactly as filmed in every angle: a garment with a print, shoes, jewelry, a vehicle, a prop. Each is sent to every angle that can take it as a reference image (`element_asset_ids`, `@Image1`, `@Image2` ...) and the angle's words name it and ask for it exactly as in its picture (print, logo, text, colors, shape). A model takes up to its `references.element_refs_max` of them beside the take; `POST /multicam/quote` says which cannot go (`items_note`) and a run with more than the model takes is refused with `400` naming them. Pictures go through the reference path that sends providers a copy under 10 MB, so a large photo is fine.
+          items:
+            $ref: '#/components/schemas/MulticamItemInput'
     AddMulticamShotsRequest:
       type: object
       additionalProperties: false
@@ -28495,6 +28636,12 @@ components:
           description: The new angles, each with one render per part of the run's take.
           items:
             $ref: '#/components/schemas/MulticamShotInput'
+        items:
+          type: array
+          maxItems: 10
+          description: 'The item pictures (see `CreateMulticamRunRequest.items`) for the new angles and every render sent after them. Leave it out to keep the run''s own; an empty list sends none.'
+          items:
+            $ref: '#/components/schemas/MulticamItemInput'
     RemakeMulticamShotRequest:
       type: object
       additionalProperties: false
@@ -28504,6 +28651,12 @@ components:
           type: integer
           minimum: 1
           description: The price agreed for rendering the angle again (all of its parts).
+        items:
+          type: array
+          maxItems: 10
+          description: 'The item pictures (see `CreateMulticamRunRequest.items`) for this remake and every render sent after it. Leave it out to keep the run''s own; an empty list sends none.'
+          items:
+            $ref: '#/components/schemas/MulticamItemInput'
     MulticamRunStatus:
       type: string
       enum: [running, finished, canceled]
@@ -28760,7 +28913,12 @@ components:
         generate_audio:
           type: boolean
           nullable: true
-          description: The generate_audio every render is sent with, when the run set it.
+          description: 'The `generate_audio` every render is sent with: `false` where the model has the switch (a Multicam render never makes a soundtrack of its own), null where it has none.'
+        items:
+          type: array
+          description: The item pictures every render the run sends from now on carries, in `@Image` order (see `CreateMulticamRunRequest.items`).
+          items:
+            $ref: '#/components/schemas/MulticamItem'
         parts:
           type: array
           items:
@@ -28793,6 +28951,144 @@ components:
           type: string
           format: date-time
           nullable: true
+    MulticamRunList:
+      type: object
+      additionalProperties: false
+      required: [runs]
+      properties:
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/MulticamRunSummary'
+        next_cursor:
+          type: string
+          description: Opaque cursor for the next page, present only when more runs exist.
+    MulticamRunSummary:
+      type: object
+      additionalProperties: false
+      required: [id, status, take, model, shots, ready, total, highlight, credits, created_at, updated_at]
+      description: One row of `GET /multicam/runs`. The whole run, with every render, is `GET /multicam/runs/{id}`.
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/MulticamRunStatus'
+        ready:
+          type: integer
+          description: How many angles have their clip (`state` ready).
+        total:
+          type: integer
+          description: How many angles the run has asked for, added ones included.
+        composition_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The run's kept Studio timeline with every angle stacked in sync over the take, once it has one.
+        take:
+          $ref: '#/components/schemas/MulticamRunSummaryTake'
+        model:
+          type: string
+        quality:
+          type: string
+          nullable: true
+        shots:
+          type: array
+          items:
+            $ref: '#/components/schemas/MulticamRunSummaryShot'
+        highlight:
+          $ref: '#/components/schemas/MulticamRunSummaryHighlight'
+        credits:
+          type: integer
+          description: The price agreed for every render the run has asked for, remakes included.
+        waiting:
+          type: string
+          nullable: true
+          description: Why renders are waiting to be sent, when they are (`concurrency` or `balance`), as on `MulticamRun`.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+    MulticamRunSummaryTake:
+      type: object
+      additionalProperties: false
+      required: [asset_id, name, seconds]
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        seconds:
+          type: number
+          format: double
+        width:
+          type: integer
+          nullable: true
+        height:
+          type: integer
+          nullable: true
+        thumbnail_url:
+          type: string
+          nullable: true
+          description: The take's poster, a signed link that expires. Absent when the take has none or was deleted.
+    MulticamRunSummaryShot:
+      type: object
+      additionalProperties: false
+      required: [index, label, angle_id, custom, state, credits]
+      properties:
+        index:
+          type: integer
+          description: The angle's index in the run (`POST /multicam/runs/{id}/shots/{shot}/remake` takes it).
+        label:
+          type: string
+        angle_id:
+          type: string
+        custom:
+          type: string
+          description: The angle in the customer's own words, for an angle they described.
+        state:
+          $ref: '#/components/schemas/MulticamShotState'
+        asset_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The angle's delivered clip, once ready.
+        thumbnail_url:
+          type: string
+          nullable: true
+          description: The delivered clip's poster, a signed link that expires.
+        message:
+          type: string
+          nullable: true
+        credits:
+          type: integer
+          description: The price agreed for the angle's renders.
+        experimental:
+          type: boolean
+          description: The angle was offered as Experimental on this take.
+    MulticamRunSummaryHighlight:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          $ref: '#/components/schemas/MulticamHighlightState'
+        asset_id:
+          type: string
+          format: uuid
+          nullable: true
+        composition_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The highlight edit's own Studio timeline, once it has one.
     MulticamDownload:
       type: object
       additionalProperties: false
