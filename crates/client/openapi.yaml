@@ -16517,6 +16517,15 @@ components:
         request with reference videos is billed for their seconds as well as
         the clip's. A start frame cannot be combined with references, and it
         takes no seed, no negative prompt and no end frame.
+        Sand AI MAGI-2 (`magi-2`) renders 4 to 30 second clips with its own
+        soundtrack at 1080p in 16:9, 9:16, 1:1, 4:3, 3:4 or 21:9 and honors a
+        seed, from text or from references: up to 10 images (`@Image1` in the
+        prompt), up to 5 videos of 2 to 30 seconds each, together at most 30
+        seconds and at most twice the clip's length, and up to 5 audio clips
+        of 2 to 30 seconds from your library (`audio_asset_ids`), beside at
+        least one image or video. It also animates a start frame, with an
+        optional end frame beside it; frames and references do not combine in
+        one request. It takes no negative prompt.
         Kling motion control (`kling-v3-motion-control`) is the human motion
         transfer entry: one driver video plus one performer still produces
         output copying the driver's motion, timing and camera at the driver's
@@ -16597,6 +16606,7 @@ components:
         - runway-aleph-2
         - runway-gen-4.5
         - muse-video-2
+        - magi-2
     VideoPromptEnhanceRequest:
       type: object
       additionalProperties: false
