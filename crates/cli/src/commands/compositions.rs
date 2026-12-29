@@ -237,7 +237,13 @@ async fn create(args: CreateArgs, ctx: &CommandContext) -> Result<()> {
     let composition_id = composition.id;
 
     let file_body: PutCompositionFileRequest = PutCompositionFileRequest::builder()
-        .content_base64(base64::engine::general_purpose::STANDARD.encode(html.as_bytes()))
+        // Optional since the spec gained `asset_id` (send one or the other), so a typed value now.
+        .content_base64(Some(
+            base64::engine::general_purpose::STANDARD
+                .encode(html.as_bytes())
+                .parse::<nolgia_client::types::PutCompositionFileRequestContentBase64>()
+                .map_err(|e| anyhow::anyhow!("index.html is too large to upload: {e}"))?,
+        ))
         .content_type("text/html")
         .try_into()
         .context("building index.html upload")?;
