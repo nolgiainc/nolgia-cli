@@ -29673,7 +29673,7 @@ components:
 
         attachments:
           type: array
-          maxItems: 8
+          maxItems: 20
           description: >
             Assets to attach to the message. Each must name an asset owned by the caller with status `ready` (`400` otherwise). Attachment metadata (filename, content type) is denormalized onto the transcript row at submit time, and the relayed turn tells the agent how to fetch the files.
 
