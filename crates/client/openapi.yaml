@@ -30028,7 +30028,7 @@ components:
         content:
           type: string
           description: >
-            Message text. Empty while an agent reply is `pending` or when it `failed`. On a user message with `origin` `background` a customer is always served the plain notice "Background work finished. NOLGIA is reporting what it produced.": the instructions and raw output the agent was given are never served to a customer.
+            Message text. Empty while an agent reply is `pending` or when it `failed`. On a user message with `origin` `background` a customer is always served a plain notice, "Background work finished. NOLGIA is reporting what it produced." or "Fixing what the quality check found. NOLGIA will send the new version here.": the instructions and raw output the agent was given are never served to a customer.
 
         status:
           $ref: '#/components/schemas/AgentMessageStatus'
@@ -30124,7 +30124,7 @@ components:
       enum: [background]
       x-enum-varnames: [AgentMessageOriginBackground]
       description: >
-        Present on a user message the platform filed rather than one a person sent. `background`: work the agent had sent to the background (a delegated task, a process it was waiting on) finished after its turn ended, and the platform filed the result here so the agent can report it in a normal turn. Render it as "Background work finished", not as something the customer typed. Its `content` is always the plain notice "Background work finished. NOLGIA is reporting what it produced.", never the instructions and raw output the agent was given (on a pod, its shell commands); the agent's reply that follows says what the work produced. Absent on every message a person or client sent.
+        Present on a user message the platform filed rather than one a person sent. `background`: work the agent had sent to the background (a delegated task, a process it was waiting on) finished after its turn ended, and the platform filed the result here so the agent can report it in a normal turn. Or the quality check found a problem in a video the reply before it delivered, and the agent is fixing it at no cost to the customer; its reply brings the new version. Render the message's `content` as a notice, not as something the customer typed. It is always one of two plain notices, "Background work finished. NOLGIA is reporting what it produced." or "Fixing what the quality check found. NOLGIA will send the new version here.", never the instructions and raw output the agent was given (on a pod, its shell commands). Absent on every message a person or client sent.
 
     AgentTurnCost:
       type: object
