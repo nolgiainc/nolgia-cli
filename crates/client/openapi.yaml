@@ -29958,10 +29958,10 @@ components:
 
         kind:
           type: string
-          enum: [file, voice]
+          enum: [file, voice, reply]
           default: file
           description: >
-            How the attachment was produced: `voice` marks a recorded voice note; `file` (the default) is any other uploaded file.
+            What the attachment is to the message: `voice` marks a recorded voice note; `reply` marks the file the message answers (an earlier version, say), and the agent is told to work from that exact file; `file` (the default) is any other attached file. A message replies to one file at most (`400` otherwise).
 
     AgentMessageAttachment:
       type: object
@@ -29976,7 +29976,7 @@ components:
           format: uuid
         kind:
           type: string
-          enum: [file, voice]
+          enum: [file, voice, reply]
         filename:
           type: string
           description: Original filename of the attached asset, when known.
