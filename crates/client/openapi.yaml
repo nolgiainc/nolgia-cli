@@ -16452,7 +16452,10 @@ components:
         480p/720p/1080p (default 1080p) from text, or from a start image
         with an optional end image, in 16:9, 9:16, 1:1, 4:3, 3:4 or 21:9,
         with sound that `generate_audio: false` turns off; it takes no seed
-        and no negative prompt. HappyWan Prime (`happywan-prime`) is its
+        and no negative prompt. It also renders from references in place of
+        frames: up to 20 images, 5 videos (45 seconds together) and 5 MP3 or
+        WAV tracks (45 seconds together). The seconds of a reference video
+        are priced like the seconds of the result. HappyWan Prime (`happywan-prime`) is its
         faster variant on the same range and tiers. Wan 2.7 (`wan-2.7`) renders
         5-10 second clips at 720p/1080p from text, a start and/or end image,
         or up to 4 reference images - the only reference-to-video route
