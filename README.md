@@ -130,6 +130,20 @@ nolgia gen audio --model <TTS_MODEL_ID> --voice <VOICE_ID> --prompt "Welcome" --
 
 Discover voices with `nolgia voices list` (every TTS model) or `nolgia voices list --model <TTS_MODEL_ID>`; `--format` selects the CLI's supported output format. The server validates model-specific audio options.
 
+## Your own files
+
+```bash
+nolgia assets upload card-a.mov --project-id <PROJECT_UUID>
+
+# Put a 3D model from your Library into a composition.
+nolgia assets upload shoe.glb
+nolgia compositions add-file <COMPOSITION_ID> assets/shoe.glb --asset-id <ASSET_UUID>
+```
+
+`assets upload` takes images (PNG, JPEG, WebP), video (MP4, MOV, WebM), audio (MP3, WAV, OGG, M4A) and 3D models (GLB). From the first release after v0.3.8, a file of 32 MiB or more goes up in parts. If the connection drops, the command asks what has arrived and sends only the rest. It keeps trying for about nine minutes without progress, then it stops, and the next run starts the file from the beginning. The file is read from disk as it goes, so a 30 GB clip needs no 30 GB of memory.
+
+`compositions add-file` (from the same release) copies the file on the server, up to 300 MiB, and replaces a file of the same name in that composition.
+
 ## Models and cost estimates
 
 ```bash
@@ -479,7 +493,7 @@ Replace every `<PLACEHOLDER>` below with a real value; angle-bracket placeholder
 | `motions` | `list` the camera-move library (push-in, orbit, crane, rack focus, ...) for `gen video --motion <id> [--motion-strength subtle\|medium\|strong]`; the server appends the move to your prompt |
 | `color-presets` | `list` the built-in color-grade preset looks for Studio compositions; `cube <slug> [-o FILE]` downloads the `.cube` LUT |
 | `dit` | `offload`, `verify`, `manifest`, `inventory`, `rename`, `undo`, `report`, `status`: copy camera cards with verified checksums and ASC MHL manifests, list and rename media, write the DIT report; local only, no login |
-| `compositions` | `create --name <NAME> --clip <UUID>` (repeat `--clip` in order) builds a Studio timeline from your clips, and `--render` or `--wait` also renders it to one video; `render`, `status`, `list`, `get` |
+| `compositions` | `create --name <NAME> --clip <UUID>` (repeat `--clip` in order) builds a Studio timeline from your clips, and `--render` or `--wait` also renders it to one video; `add-file <COMPOSITION_ID> <PATH> --asset-id <UUID>` copies a Library file, such as a 3D model, into a composition (from the first release after v0.3.8); `render`, `status`, `list`, `get` |
 | `render` | `blocks` joins ordered clip and narration pairs into one narrated video; `keep-me` keeps a person exactly as filmed in a new world |
 | `masks` | `validate <MASK>` runs the timeline-mask sanitizer on inline JSON, `@file`, or `-` (stdin) and prints the canonical mask plus every clamp/drop diagnostic (`--strict` exits 1 on any problem); `example rectangle`, `ellipse`, or `polygon` prints a contract-true starter mask offline |
 | `completion` | `bash`, `zsh`, `fish`, `elvish`, or `powershell` completion script |

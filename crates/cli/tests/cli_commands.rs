@@ -2970,6 +2970,150 @@ async fn assets_upload_video_uses_signed_flow() {
     )
     .stdout(predicate::str::contains("master.mp4"))
     .stdout(predicate::str::contains("video"));
+
+    // A small file asks for no session: one PUT is enough.
+    let asked = &api.received_requests().await.unwrap()[0];
+    let asked: serde_json::Value = serde_json::from_slice(&asked.body).unwrap();
+    assert!(asked.get("resumable").is_none(), "{asked}");
+}
+
+/// A large file asks for a resumable session and goes up in parts, each one
+/// starting where storage says the last one ended.
+#[tokio::test]
+async fn assets_upload_sends_a_large_file_in_parts() {
+    const SIZE: u64 = 33 * 1024 * 1024;
+    let (api, storage) = (MockServer::start().await, MockServer::start().await);
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("card.mov");
+    std::fs::File::create(&file).unwrap().set_len(SIZE).unwrap();
+
+    Mock::given(method("POST"))
+        .and(path("/v1/assets/uploads"))
+        .and(body_partial_json(json!({
+            "content_type": "video/quicktime", "size_bytes": SIZE, "resumable": true,
+        })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({
+            "upload_id": ASSET_ID, "asset_id": ASSET_ID, "resumable": true,
+            "upload_url": format!("{}/session", storage.uri()),
+            "expires_at": "2027-01-09T00:00:00Z",
+        })))
+        .expect(1)
+        .mount(&api)
+        .await;
+    Mock::given(method("PUT"))
+        .and(header("content-range", "bytes 0-33554431/34603008"))
+        .respond_with(ResponseTemplate::new(308).insert_header("Range", "bytes=0-33554431"))
+        .expect(1)
+        .mount(&storage)
+        .await;
+    Mock::given(method("PUT"))
+        .and(header("content-range", "bytes 33554432-34603007/34603008"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&storage)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(format!("/v1/assets/uploads/{ASSET_ID}/complete")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": ASSET_ID, "user_id": USER_ID, "modality": "video", "model": "user-upload",
+            "signed_url": "https://files/card.mov", "expires_at": "2027-01-02T00:00:00Z",
+            "created_at": "2027-01-02T00:00:00Z"
+        })))
+        .expect(1)
+        .mount(&api)
+        .await;
+
+    run_ok(&api, &["assets", "upload", file.to_str().unwrap()])
+        .stdout(predicate::str::contains("card.mov"));
+}
+
+/// An image over the 10 MB that `POST /assets` takes goes to storage instead.
+/// It used to fail before anything was sent.
+#[tokio::test]
+async fn assets_upload_sends_a_large_image_to_storage() {
+    const SIZE: u64 = 10_500_001;
+    let api = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("poster.png");
+    std::fs::File::create(&file).unwrap().set_len(SIZE).unwrap();
+
+    Mock::given(method("POST"))
+        .and(path("/v1/assets/uploads"))
+        .and(body_partial_json(
+            json!({ "content_type": "image/png", "size_bytes": SIZE }),
+        ))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({
+            "upload_id": ASSET_ID, "asset_id": ASSET_ID, "resumable": false,
+            "upload_url": format!("{}/signed-put", api.uri()),
+            "expires_at": "2027-01-02T00:30:00Z",
+        })))
+        .expect(1)
+        .mount(&api)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/signed-put"))
+        .and(header("content-type", "image/png"))
+        .and(header("content-length", "10500001"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&api)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(format!("/v1/assets/uploads/{ASSET_ID}/complete")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": ASSET_ID, "user_id": USER_ID, "modality": "image", "model": "user-upload",
+            "signed_url": "https://files/poster.png", "expires_at": "2027-01-02T00:00:00Z",
+            "created_at": "2027-01-02T00:00:00Z"
+        })))
+        .expect(1)
+        .mount(&api)
+        .await;
+
+    run_ok(&api, &["assets", "upload", file.to_str().unwrap()])
+        .stdout(predicate::str::contains("poster.png"));
+}
+
+/// A 3D model goes from the Library into a composition by its id, with the
+/// type the Library has on record.
+#[tokio::test]
+async fn compositions_add_file_copies_a_library_asset() {
+    let api = MockServer::start().await;
+    let comp_id = "66666666-6666-4666-8666-666666666666";
+    Mock::given(method("GET"))
+        .and(path(format!("/v1/assets/{ASSET_ID}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": ASSET_ID, "user_id": USER_ID, "modality": "3d", "model": "user-upload",
+            "mime_type": "model/gltf-binary",
+            "signed_url": "https://files/shoe.glb", "expires_at": "2027-01-02T00:00:00Z",
+            "created_at": "2027-01-02T00:00:00Z"
+        })))
+        .mount(&api)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path(format!("/v1/compositions/{comp_id}/file")))
+        .and(query_param("path", "assets/shoe.glb"))
+        .and(wiremock::matchers::body_json(json!({
+            "asset_id": ASSET_ID, "content_type": "model/gltf-binary",
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "path": "assets/shoe.glb", "content_type": "model/gltf-binary",
+            "size_bytes": 48_200_000, "revision": 1, "updated_at": "2027-01-02T00:00:00Z",
+        })))
+        .expect(2)
+        .mount(&api)
+        .await;
+
+    let args = [
+        "compositions",
+        "add-file",
+        comp_id,
+        "assets/shoe.glb",
+        "--asset-id",
+        ASSET_ID,
+    ];
+    run_ok(&api, &args).stdout("assets/shoe.glb model/gltf-binary 48.2 MB\n");
+    run_ok(&api, &[&args[..], &["--json"]].concat())
+        .stdout(predicate::str::contains("\"size_bytes\": 48200000"));
 }
 
 #[tokio::test]

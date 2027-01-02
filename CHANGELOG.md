@@ -8,6 +8,17 @@ the matching GitHub release.
 Every change on `main` since v0.3.8, with the pull request it came in. Rename
 this section to the version when a release is cut.
 
+- **Large files upload in parts and go on after a dropped connection.**
+  `assets upload`, and every `gen` flag that takes a local file, sends a file
+  of 32 MiB or more in parts. After a drop it asks what has arrived and sends
+  only the rest. The file is no longer read into memory: a 2 GB clip took
+  2,057 MB before and takes 55 MB now. In a terminal the command shows how far
+  it is (NOL-2669).
+- **Images over 10 MB upload.** They stopped with `longer than 14000000
+  characters` before. The limit is now the server's: 100 MiB (NOL-2669).
+- **`compositions add-file` puts a Library file into a composition,** such as a
+  3D model (`.glb`) of up to 300 MiB. The bundled skills name both and are
+  1.11.5 (NOL-2669, NOL-2740).
 - **`compositions create` says when a timeline page is too big.** The server
   takes an `index.html` of up to 24 MiB. Above that the command now stops with
   `index.html is too large to upload` before it sends the file. Nothing else

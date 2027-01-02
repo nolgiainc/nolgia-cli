@@ -17,7 +17,7 @@ use std::{
 use crate::livejob;
 use crate::output::{OutputFormat, print_json};
 
-use super::CommandContext;
+use super::{CommandContext, upload};
 
 #[derive(Subcommand, Debug)]
 pub enum GenCommand {
@@ -1871,14 +1871,21 @@ pub(crate) async fn upload_image_asset(
         .into_inner())
 }
 
+/// The largest image `POST /assets` takes: 14,000,000 characters of base64. A
+/// larger one goes through the signed-upload flow.
+const INLINE_IMAGE_MAX_BYTES: u64 = 10_500_000;
+
 /// Map a lowercase file extension to the signed-upload content type used by
-/// the `POST /assets/uploads` → PUT → complete flow. Covers the video and
-/// audio artifacts the base64 `POST /assets` path can't carry; images are
-/// handled separately by [`upload_image_asset`]. Returns `None` for anything
+/// the `POST /assets/uploads` → PUT → complete flow. Covers what the base64
+/// `POST /assets` path can't carry: video, audio, 3D and large images. Smaller
+/// images are handled by [`upload_image_asset`]. Returns `None` for anything
 /// unsupported.
 fn signed_upload_content_type(ext: &str) -> Option<CreateAssetUploadRequestContentType> {
     use CreateAssetUploadRequestContentType as Ct;
     Some(match ext {
+        "png" => Ct::ImagePng,
+        "jpg" | "jpeg" => Ct::ImageJpeg,
+        "webp" => Ct::ImageWebp,
         "glb" => Ct::ModelGltfBinary,
         "mp4" => Ct::VideoMp4,
         "mov" | "qt" => Ct::VideoQuicktime,
@@ -1893,8 +1900,8 @@ fn signed_upload_content_type(ext: &str) -> Option<CreateAssetUploadRequestConte
 }
 
 /// Upload a local media file to `/assets`, choosing the transport by type.
-/// Images take the base64 `POST /assets` path (small, single round-trip);
-/// video and audio take the signed-upload flow. This is the path the agent
+/// Images up to about 10 MB take the base64 `POST /assets` path (small, single
+/// round-trip); everything else takes the signed-upload flow. This is the path the agent
 /// film pipeline needs to deliver a stitched master MP4 — not just its
 /// component clips (NOL-109).
 pub(crate) async fn upload_asset_file(
@@ -1907,7 +1914,9 @@ pub(crate) async fn upload_asset_file(
         .and_then(|e| e.to_str())
         .map(|e| e.to_ascii_lowercase());
     match ext.as_deref() {
-        Some("png") | Some("jpg") | Some("jpeg") | Some("webp") => {
+        Some("png") | Some("jpg") | Some("jpeg") | Some("webp")
+            if !fs::metadata(path).is_ok_and(|file| file.len() > INLINE_IMAGE_MAX_BYTES) =>
+        {
             upload_image_asset(path, ctx, project_id).await
         }
         Some(ext) => match signed_upload_content_type(ext) {
@@ -1924,10 +1933,10 @@ pub(crate) async fn upload_asset_file(
     }
 }
 
-/// Upload a large media file (video/audio) via the signed-upload flow:
-/// `POST /assets/uploads` mints a short-lived signed PUT URL, the bytes are
-/// PUT straight to storage (the API never proxies them, so this handles the
-/// hundreds-of-MB masters the base64 path rejects), then
+/// Upload a media file via the signed-upload flow: `POST /assets/uploads`
+/// answers where the bytes go, [`upload::send_file`] sends them straight to
+/// storage (the API never proxies them, so this handles the masters the base64
+/// path rejects) and in parts when the file is large, then
 /// `POST /assets/uploads/{id}/complete` verifies the object and flips the
 /// asset to `ready`. The PUT must send exactly the declared Content-Type and
 /// no Authorization header (the signature covers the content type), so it uses
@@ -1938,8 +1947,10 @@ async fn upload_via_signed_url(
     content_type: CreateAssetUploadRequestContentType,
     project_id: Option<uuid::Uuid>,
 ) -> Result<nolgia_client::types::Asset> {
-    let bytes = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    let size = std::num::NonZeroU64::new(bytes.len() as u64)
+    let bytes = fs::metadata(path)
+        .with_context(|| format!("reading {}", path.display()))?
+        .len();
+    let size = std::num::NonZeroU64::new(bytes)
         .with_context(|| format!("{} is empty; nothing to upload", path.display()))?;
     let filename = path
         .file_name()
@@ -1954,6 +1965,8 @@ async fn upload_via_signed_url(
         .size_bytes(size)
         .filename(filename)
         .project_id(project_id)
+        // A large file goes in parts. The answer says whether a session was made.
+        .resumable((bytes >= upload::RESUMABLE_FROM_BYTES).then_some(true))
         .try_into()
         .context("building signed upload request")?;
 
@@ -1966,21 +1979,17 @@ async fn upload_via_signed_url(
         .with_context(|| format!("starting signed upload for {}", path.display()))?
         .into_inner();
 
-    // PUT the bytes directly to storage. A fresh client keeps the API bearer
-    // token off the request (the signed URL needs none) and the Content-Type
-    // must match the declaration byte-for-byte.
-    let response = reqwest::Client::new()
-        .put(&slot.upload_url)
-        .header(reqwest::header::CONTENT_TYPE, &mime)
-        .body(bytes)
-        .send()
-        .await
-        .with_context(|| format!("uploading {} to storage", path.display()))?;
-    if !response.status().is_success() {
-        let status = response.status();
-        let detail = response.text().await.unwrap_or_default();
-        anyhow::bail!("signed upload PUT to storage failed ({status}): {detail}");
-    }
+    upload::send_file(
+        path,
+        bytes,
+        upload::Destination {
+            url: &slot.upload_url,
+            content_type: &mime,
+            resumable: slot.resumable.unwrap_or(false),
+        },
+        matches!(ctx.format(), OutputFormat::Text),
+    )
+    .await?;
 
     // Use the ClientExt helper rather than the generated builder: the builder
     // sends a bodyless POST with no Content-Length, which the production load

@@ -1,7 +1,7 @@
 ---
 name: nolgia-platform
 description: "Generate images, video, audio, and 3D models on the NOLGIA platform with the `nolgia` CLI or the NOLGIA MCP server (https://mcp.nolgia.ai/mcp): auth, model choice from the live catalog, async jobs, reference images, outpainting, voices, credits, and failure recovery. Use when: the user asks for AI-generated media and NOLGIA is available, e.g. 'generate an image', 'make a video', 'animate this photo', 'extend this image to 9:16', 'make a voiceover', 'check my jobs', or 'assemble these clips into one video', or 'do my DIT / offload and verify these cards / rename the footage'. NOT for: directing craft and multi-shot planning (use nolgia-video-prompting), vertical UGC ad production (use nolgia-ugc-ads), or editing media locally without the platform."
-version: 1.11.4
+version: 1.11.5
 author: NOLGIA
 license: MIT
 metadata:
@@ -189,6 +189,7 @@ nolgia projects create --name "Q3 launch"
 nolgia projects add-assets <project_id> --asset-id <uuid> --asset-id <uuid>
 nolgia gen image --prompt "..." --project-id <uuid>  # file the result at creation
 nolgia assets upload ref.png --project-id <uuid>   # uploads file the same way
+nolgia assets upload card-a.mov                    # 32 MiB or more: in parts, goes on after a drop
 nolgia assets tag <asset_id> --tag hero --tag campaign   # REPLACES the set; --clear wipes
 nolgia assets list --tag hero --project-id <uuid>  # filter by tag / project
 ```
@@ -229,6 +230,9 @@ nolgia compositions status <render_id>
   in (pass `--mute` for a silent cut). Canvas defaults to `1920x1080`; set
   `--width`/`--height` (e.g. `--width 1080 --height 1920` for vertical).
 - Renders take a few minutes and are capped at 15.
+- A 3D model (`.glb`) or another Library file goes into a composition with
+  `nolgia compositions add-file <composition_id> assets/shoe.glb --asset-id
+  <uuid>`. The composition's page loads it by that path.
 
 **Never** report a "final video" or "final cut" until a render has
 **succeeded** and you can name the produced asset id/URL. Clips dropped into
