@@ -30831,7 +30831,7 @@ components:
           description: The full `ability.json` manifest, stored verbatim with the version.
         content_base64:
           type: string
-          description: Base64-encoded tar.gz of the ability package directory (max 5 MiB decoded).
+          description: Base64-encoded tar.gz of the ability package directory (max 10 MiB decoded).
     ColorPreset:
       type: object
       required: [slug, name, description]
