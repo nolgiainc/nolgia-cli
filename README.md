@@ -99,7 +99,7 @@ nolgia gen image --model <IMAGE_MODEL_ID> --quality <TIER> --prompt "..."
 nolgia gen image --expand-to 9:16 --input still.png --prompt "more of the beach" --out vertical.png
 ```
 
-`--out` downloads the completed asset. `--quality` is optional and model-specific. `--input <FILE|ASSET_UUID>` sends one reference image on models that accept one (`nolgia models get <IMAGE_MODEL_ID>`). `--expand-to <RATIO>` outpaints that reference: it keeps the source pixels and paints new content into the added margins, on `flux-expand` unless `--model` names another model that publishes `image_expand`; `--prompt` is optional there and describes the new area, and the ratio must be one the model lists.
+With no `--model`, NOLGIA picks the model for your request, as the website does (`auto`), and the job names the model it picked. `--out` downloads the completed asset. `--quality` is optional and model-specific. `--input <FILE|ASSET_UUID>` sends one reference image on models that accept one (`nolgia models get <IMAGE_MODEL_ID>`). `--expand-to <RATIO>` outpaints that reference: it keeps the source pixels and paints new content into the added margins, on `flux-expand` unless `--model` names another model that publishes `image_expand`; `--prompt` is optional there and describes the new area, and the ratio must be one the model lists.
 
 ### Video
 
@@ -119,7 +119,7 @@ nolgia gen video --prompt "gritty 35mm film look" \
 
 Background removal takes no prompt, only `--input`: `nolgia gen image --model remove-background --input photo.jpg --out cutout.png` returns a transparent PNG, and `nolgia gen video --model remove-background-video --input <VIDEO_ASSET_UUID|FILE|URL>` returns a WebM (VP9) with an alpha channel, billed on the clip's length rounded up (a URL source needs `--duration-seconds`). The image enhancers (`enhance` in `nolgia models list`) take no prompt either. `--out` names the file by the format the server delivered: `--out still.png` on a model that returns JPEG saves `still.jpg` and says so.
 
-Use `--cost-only` to query the live catalog and print an estimate without creating a job. It is an estimate, not a reservation or a hard-coded price.
+Use `--cost-only` to see the price first. It creates no job, reserves nothing and costs nothing. `gen video`, `gen image` and `gen audio` all ask the server to price the request you would send, so the figure is the one charged, and the line ends with `server quote`. When the server cannot answer, or a local file would have to be uploaded first, `gen video` prints the catalog's figure and says so. `gen image` never uploads a file for a quote: where the picture can change the price, it asks for the asset's UUID (`nolgia assets upload`).
 
 ### Audio
 
@@ -137,6 +137,8 @@ nolgia models list
 nolgia models list --modality video
 nolgia models get <MODEL_ID>
 nolgia gen video --model <MODEL_ID> --prompt "..." --cost-only
+nolgia gen image --prompt "..." --cost-only
+nolgia gen audio --model <MODEL_ID> --prompt "..." --cost-only
 ```
 
 The catalog includes modality, credit pricing, duration and aspect-ratio support, image-input support, quality tiers, reference limits, and (for audio) voices. New models and capability changes can appear without a CLI release.
@@ -291,7 +293,7 @@ Credit semantics in an organization context: every generation, whether authentic
 `--json` is a global flag for machine-readable output on commands that implement a JSON response. It is not a promise that every invocation emits JSON. In particular:
 
 - `gen ... --no-wait` prints `{"job_id":"..."}` so it can be passed to `wait`.
-- `gen video --cost-only` prints a human-readable estimate and creates no job.
+- `gen video`, `gen image` and `gen audio` with `--cost-only` print the price as a line of text and create no job.
 - `auth login` and `auth status`/`whoami` print human prompts/status text even when `--json` is also supplied; `auth token` prints the resolved access token, `skills show` prints the `SKILL.md`, and `completion <SHELL>` prints shell code.
 
 For a fire-and-poll script:
@@ -427,7 +429,11 @@ nolgia api POST /jobs/<id>/sse-ticket --field ticket
 nolgia api GET /me --field email
 nolgia api POST /generate/image --body '{"model":"flux-3-image","prompt":"..."}' --field id
 nolgia api GET /pricing/models --field 'models[0].id'
+nolgia api GET /sounds/library --query query=rain --field 'sounds[0].name'
 ```
+
+It reaches every public route, also one that has no command of its own yet, such as
+the Sound Library above. The routes are listed at <https://docs.nolgia.ai>.
 
 Replace `<id>` with a real job UUID. Methods are case-insensitive `GET`, `POST`,
 `PUT`, `PATCH`, `DELETE`, and `HEAD`. The path must begin with `/`; absolute URLs
@@ -473,6 +479,8 @@ Replace every `<PLACEHOLDER>` below with a real value; angle-bracket placeholder
 | `motions` | `list` the camera-move library (push-in, orbit, crane, rack focus, ...) for `gen video --motion <id> [--motion-strength subtle\|medium\|strong]`; the server appends the move to your prompt |
 | `color-presets` | `list` the built-in color-grade preset looks for Studio compositions; `cube <slug> [-o FILE]` downloads the `.cube` LUT |
 | `dit` | `offload`, `verify`, `manifest`, `inventory`, `rename`, `undo`, `report`, `status`: copy camera cards with verified checksums and ASC MHL manifests, list and rename media, write the DIT report; local only, no login |
+| `compositions` | `create --name <NAME> --clip <UUID>` (repeat `--clip` in order) builds a Studio timeline from your clips, and `--render` or `--wait` also renders it to one video; `render`, `status`, `list`, `get` |
+| `render` | `blocks` joins ordered clip and narration pairs into one narrated video; `keep-me` keeps a person exactly as filmed in a new world |
 | `masks` | `validate <MASK>` runs the timeline-mask sanitizer on inline JSON, `@file`, or `-` (stdin) and prints the canonical mask plus every clamp/drop diagnostic (`--strict` exits 1 on any problem); `example rectangle`, `ellipse`, or `polygon` prints a contract-true starter mask offline |
 | `completion` | `bash`, `zsh`, `fish`, `elvish`, or `powershell` completion script |
 
