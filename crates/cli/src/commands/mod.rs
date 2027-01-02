@@ -20,6 +20,7 @@ pub mod render;
 pub mod restore;
 pub mod skills;
 pub mod status;
+pub(crate) mod upload;
 pub mod voices;
 pub mod wait;
 

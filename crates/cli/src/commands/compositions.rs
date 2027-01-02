@@ -26,6 +26,7 @@ use uuid::Uuid;
 use crate::output::{OutputFormat, print_json};
 
 use super::CommandContext;
+use super::dit::offload::human_bytes;
 
 /// Per-clip fallback when an asset has no recorded duration (e.g. a still).
 const DEFAULT_CLIP_SECONDS: f64 = 5.0;
@@ -46,6 +47,10 @@ pub enum CompositionsCommand {
     List(ListArgs),
     /// Fetch one composition, including its file inventory
     Get(GetArgs),
+    /// Copy a file from your Library into a composition, such as a 3D model
+    /// (.glb) its page loads
+    #[command(name = "add-file")]
+    AddFile(AddFileArgs),
 }
 
 #[derive(Args, Debug)]
@@ -117,6 +122,18 @@ pub struct GetArgs {
     pub composition_id: Uuid,
 }
 
+#[derive(Args, Debug)]
+pub struct AddFileArgs {
+    /// Composition that gets the file
+    pub composition_id: Uuid,
+    /// Name of the file inside the composition, as its page refers to it
+    /// (for example `assets/shoe.glb`). A file with this name is replaced
+    pub path: String,
+    /// The Library asset to copy, up to 300 MiB. `nolgia assets upload` prints its id
+    #[arg(long, value_name = "UUID")]
+    pub asset_id: Uuid,
+}
+
 pub async fn run(command: CompositionsCommand, ctx: &CommandContext) -> Result<()> {
     match command {
         CompositionsCommand::Create(args) => create(args, ctx).await,
@@ -124,6 +141,7 @@ pub async fn run(command: CompositionsCommand, ctx: &CommandContext) -> Result<(
         CompositionsCommand::Status(args) => status(args, ctx).await,
         CompositionsCommand::List(args) => list(args, ctx).await,
         CompositionsCommand::Get(args) => get(args, ctx).await,
+        CompositionsCommand::AddFile(args) => add_file(args, ctx).await,
     }
 }
 
@@ -284,6 +302,48 @@ async fn create(args: CreateArgs, ctx: &CommandContext) -> Result<()> {
     )
     .await?;
     report_render(composition_id, outcome, ctx).await
+}
+
+/// Copies a Library asset into the composition on the server, so the bytes do
+/// not pass through this machine a second time.
+async fn add_file(args: AddFileArgs, ctx: &CommandContext) -> Result<()> {
+    let asset = match ctx.client().get_asset().id(args.asset_id).send().await {
+        Ok(response) => response.into_inner(),
+        Err(err) => return Err(super::api_error(err, "reading the asset").await),
+    };
+    // The server refuses a type that is not the asset's own.
+    let content_type = asset
+        .mime_type
+        .with_context(|| format!("asset {} has no file type on record", args.asset_id))?;
+    let body: PutCompositionFileRequest = PutCompositionFileRequest::builder()
+        .asset_id(Some(args.asset_id))
+        .content_type(content_type)
+        .try_into()
+        .context("building the file request")?;
+    let file = match ctx
+        .client()
+        .put_composition_file()
+        .id(args.composition_id)
+        .path(args.path)
+        .body(body)
+        .send()
+        .await
+    {
+        Ok(response) => response.into_inner(),
+        Err(err) => return Err(super::api_error(err, "adding the file").await),
+    };
+    match ctx.format() {
+        OutputFormat::Json => print_json(ctx.output(), &file),
+        OutputFormat::Text => {
+            println!(
+                "{} {} {}",
+                file.path.as_str(),
+                file.content_type,
+                human_bytes(u64::try_from(file.size_bytes).unwrap_or(0))
+            );
+            Ok(())
+        }
+    }
 }
 
 async fn render(args: RenderArgs, ctx: &CommandContext) -> Result<()> {

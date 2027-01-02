@@ -13,7 +13,7 @@ mod files;
 mod hash;
 mod manifest;
 mod meta;
-mod offload;
+pub(crate) mod offload;
 mod rename;
 mod report;
 mod verify;
