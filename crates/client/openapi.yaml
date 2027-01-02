@@ -16469,7 +16469,18 @@ components:
         image, or references (up
         to 9 images, 10 videos and 10 audio tracks on its
         omni-reference route: extend or edit a clip of up to 30 seconds),
-        optional audio. Seedance 2.0 Fast and Mini
+        optional audio. Seedance 2.6 (`seedance-2.6`) renders 4 to 30 second
+        clips at 720p (default), 1080p or its own 4K, in 16:9, 9:16, 1:1,
+        4:3, 3:4 or 21:9, with sound that `generate_audio: false` turns off.
+        It works from text, from a start frame with an optional end frame,
+        or from references: up to 30 images, 10 videos (30 seconds
+        together) and 10 WAV or MP3 tracks (30 seconds together), and it
+        edits or extends a clip (`video_task`). A clip with a start frame
+        takes that frame's shape; another `aspect_ratio` is not used and
+        the job's `warnings` say so. It takes no seed. Seedance 2.6 Flash
+        (`seedance-2.6-flash`) is the faster, lower cost version at
+        480p, 720p (default) or 1080p, with up to 10 images, 5 videos and 5
+        tracks. Seedance 2.0 Fast and Mini
         (`seedance-2.0-fast`, `seedance-2.0-mini`) are the budget Seedance
         routes: the same text, start/end-frame and image-reference modes as
         2.5 (no reference video or audio) on 4 to 15 second clips at
@@ -16600,6 +16611,8 @@ components:
         - happyhorse-1.1-r2v
         - happyhorse-1.0-video-edit
         - seedance-2.5
+        - seedance-2.6
+        - seedance-2.6-flash
         - seedance-2.0-fast
         - seedance-2.0-mini
         - seedance-1-5-pro
