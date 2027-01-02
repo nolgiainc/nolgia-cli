@@ -22750,8 +22750,12 @@ components:
           `elements.<key>.audio` and `additions[].audio`. Fields: `role`
           (`voice` | `music` | `sfx` | `ambience`), `gainDb` (-60..+12,
           0.1 dB), `fadeInMs` / `fadeOutMs` (>= 0, capped at the clip
-          length), `duckUnderVoice` (boolean), `loop` (boolean). On a
-          `<video>` they apply to the clip's own sound.
+          length), `duckUnderVoice` (boolean), `loop` (boolean),
+          `gainKeyframes` (the level over time: up to 200 points
+          `{"t": <seconds into the source file>, "v": <dB>}`, added to
+          `gainDb`, straight lines between them, the first and the last
+          held; `t` counts as `srcOffset` does, so a trim or a cut moves no
+          point off its sound). On a `<video>` they apply to the clip's own sound.
         - Track: overlay `tracks.audio.<idx>` / `tracks.video.<idx>` carry
           `gainDb`, `role` and `duckUnderVoice` next to `muted`/`hidden`.
           Gain adds to the clip's; the clip's own role and duck win. There is
@@ -22768,7 +22772,8 @@ components:
         default to true, music/ambience beds `loop` (a bed shorter than its
         clip repeats with a 1 s equal-power crossfade instead of going
         silent) and fade out over 2 s (capped at a quarter of the clip) when
-        the clip cuts the music off, unless `fadeOutMs` is set. Explicit clip
+        the clip cuts the music off, unless `fadeOutMs` is set or the next
+        clip plays the same file on from there. Explicit clip
         and track fields apply in every composition. A composition that is
         neither mix-managed nor sets any field renders byte-identically to
         the renderer before mixing existed.
