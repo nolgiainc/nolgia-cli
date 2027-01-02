@@ -3,6 +3,48 @@
 Release notes for the Nolgia CLI. Each `## vX.Y.Z` section becomes the body of
 the matching GitHub release.
 
+## Unreleased
+
+Every change on `main` since v0.3.8, with the pull request it came in. Rename
+this section to the version when a release is cut.
+
+- **`compositions create` says when a timeline page is too big.** The server
+  takes an `index.html` of up to 24 MiB. Above that the command now stops with
+  `index.html is too large to upload` before it sends the file. Nothing else
+  about the command changed (#577).
+- **The Rust client (`nolgia-client`) knows 16 more routes.** They have no
+  command of their own yet. `nolgia api` reaches them, with this release or an
+  older one.
+  - The Sound Library: search it, read one sound, save one to your Library
+    (#549).
+  - Songs: make one from an audio file with its lyrics timed word by word,
+    read it, correct the lyrics (#562), list them (#577).
+  - Lyric videos: save, list, read, change and delete them, and ask for a
+    download (#577).
+  - Multicam: list your runs (#577).
+  - Film looks: list them, and get a link to a look's file (#563).
+- **New fields in the Rust client.**
+  - An API error can name the field that was wrong and the reason (#564).
+  - An upload can ask to be resumable, a composition file can come from a
+    library asset, a transcript can carry each word with its time, and Multicam
+    takes items to keep the same across shots (#577).
+  - The credit balance can say that the free retry of a first video is still
+    ahead (#556) and where a new account stands with its free start (#577). A
+    running trial can offer to start the plan today (#577).
+  - The film finish has more controls (#547, #550, #551, #553, #557, #572), a
+    film look names its family (#568), and a preset's question can depend on
+    what is attached (#546).
+- **The API's descriptions are up to date with the server** (#552, #554, #555,
+  #558, #559, #565, #566, #569, #570, #571, #573, #575, #576, #581, #582, #583,
+  #584, #585, #586). No command changed.
+- **`dit` makes its SHA-512 sums with `sha2` 0.11.1** (was 0.10.9). The sums are
+  the same as before (#439).
+- For people who work on this repository: `AGENTS.md` has standing rules for
+  agent runs (#561).
+- The README describes `--cost-only` as it has worked since v0.3.8 and the
+  `auto` image model since v0.3.6, and its command index lists `compositions`
+  and `render`.
+
 ## v0.3.8
 
 - **Every `gen video --cost-only` is the server's figure, with or without
